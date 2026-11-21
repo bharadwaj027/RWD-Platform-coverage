@@ -948,11 +948,22 @@
     return '<span class="stamp single">Single</span>';
   }
 
+  // "2 components and 5 pages" — components are counted apart from real pages so the
+  // panel label matches the VPAT remark's separate component / page clauses.
+  function affectedCountText(pgs){
+    const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+    const comps = pgs.filter(p => p.isComponent).length;
+    const pages = pgs.length - comps;
+    if (!comps) return plural(pages, 'page');
+    if (!pages) return plural(comps, 'component');
+    return plural(comps, 'component') + ' and ' + plural(pages, 'page');
+  }
+
   function pagesTableHtml(group, q){
     const pgs = visiblePagesFor(group, q);
     const isPagesExpanded = state.pagesExpanded.has(group.key);
     const panelHead = '<div class="cp-panel-head">' +
-      '<p class="cp-panel-label">' + pgs.length + ' page' + (pgs.length === 1 ? '' : 's') + ' affected by this success criterion</p>' +
+      '<p class="cp-panel-label">' + affectedCountText(pgs) + ' affected by this success criterion</p>' +
       '<button class="btn ghost panel-collapse-btn" type="button" data-group-key="' + escapeHtml(group.key) + '" aria-expanded="' + isPagesExpanded + '" aria-label="' + (isPagesExpanded ? 'Collapse' : 'Expand') + ' pages for success criterion ' + escapeHtml(group.sc || '') + '">' + (isPagesExpanded ? 'Collapse' : 'Expand') + '</button>' +
       '</div>';
     if (!isPagesExpanded) return panelHead;
