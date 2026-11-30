@@ -282,12 +282,13 @@
     return true;
   }
 
-  // Components-as-pages mode: load each platform's axe Auditor Test Run through A11y Helper (testrun-bridge.js).
+  // Components-as-pages mode, opened from A11y Helper's VPAT add-on only: load each platform's axe Auditor Test Run
+  // through A11y Helper (testrun-bridge.js). From the plain link the panel stays hidden and CSVs are the way in.
   // Runs are read one after another (A11y Helper reads one at a time); a failed one doesn't stop the others.
   (function setupTestRuns(){
     const panel = document.getElementById('runPanel');
     const runs = window.A11yHelperRuns;
-    if (!panel || !runs || !COMPONENTS_AS_PAGES) return;
+    if (!panel || !runs || !COMPONENTS_AS_PAGES || !runs.insideA11yHelper()) return;
     panel.hidden = false;
     const loadBtn = document.getElementById('runLoadBtn');
     const cancelBtn = document.getElementById('runCancelBtn');

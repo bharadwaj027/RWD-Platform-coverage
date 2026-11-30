@@ -16,6 +16,9 @@
  *   load(text, {onProgress})         -> Promise<run>, with .cancel() on the promise
  *   progressText(p) / errorText(e)   -> status lines
  *   NOT_FOUND                        -> the "A11y Helper wasn't found" message
+ *   insideA11yHelper()               -> true when this page is shown by A11y Helper's VPAT add-on
+ *                                       (an ancestor frame is a chrome-extension:// page); the Test Run
+ *                                       fields are offered only then
  * ===================================================================== */
 (function (global) {
   'use strict';
@@ -111,5 +114,11 @@
   const NOT_FOUND = 'A11y Helper wasn’t found in this browser, or this copy of it doesn’t have the VPAT add-on. ' +
     'Install or update A11y Helper with the VPAT add-on, reload this page and try again — or upload the CSV exports.';
 
-  global.A11yHelperRuns = { runIdOf, available, load, progressText, errorText, NOT_FOUND };
+  function insideA11yHelper() {
+    let origins = [];
+    try { origins = Array.prototype.slice.call(location.ancestorOrigins || []); } catch (e) { /* not supported */ }
+    return origins.some(o => /^chrome-extension:\/\//.test(o));
+  }
+
+  global.A11yHelperRuns = { runIdOf, available, load, progressText, errorText, NOT_FOUND, insideA11yHelper };
 })(window);

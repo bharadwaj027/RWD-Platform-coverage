@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>VPAT Tools Suite</title>
-<!-- One page, four tools. Each tab shows its tool in an iframe that is loaded the first time
+<!-- One page, three tools. Each tab shows its tool in an iframe that is loaded the first time
      the tab is opened and then kept alive, so uploads and mappings survive tab switches.
      The VPAT Merger (bharadwaj027/vpat-merger) and the Conformance Calculator
      (bharadwaj027/vpat-conformance-calculator) are separate projects served from GitHub Pages. -->
@@ -58,9 +58,7 @@
   <div class="suite-bar-inner">
     <h1 class="suite-title"><span>VPAT support</span>VPAT Tools Suite</h1>
     <div role="tablist" aria-label="Tools">
-      <button role="tab" id="tab-rwd" aria-controls="panel-rwd" aria-selected="true" tabindex="0"
-              data-hash="rwd">RWD Coverage</button>
-      <button role="tab" id="tab-components" aria-controls="panel-components" aria-selected="false" tabindex="-1"
+      <button role="tab" id="tab-components" aria-controls="panel-components" aria-selected="true" tabindex="0"
               data-hash="components">RWD Coverage <span class="tab-note">Components as pages</span></button>
       <button role="tab" id="tab-merger" aria-controls="panel-merger" aria-selected="false" tabindex="-1"
               data-hash="merger">VPAT Merger</button>
@@ -71,11 +69,7 @@
 </header>
 
 <main>
-  <section role="tabpanel" id="panel-rwd" aria-labelledby="tab-rwd">
-    <div class="panel-tools"><a href="index.html" target="_blank" rel="noopener">Open in new tab</a></div>
-    <iframe title="RWD Coverage" data-src="index.html"></iframe>
-  </section>
-  <section role="tabpanel" id="panel-components" aria-labelledby="tab-components" hidden>
+  <section role="tabpanel" id="panel-components" aria-labelledby="tab-components">
     <div class="panel-tools"><a href="index.html?mode=components-as-pages" target="_blank" rel="noopener">Open in new tab</a></div>
     <iframe title="RWD Coverage, components as pages" data-src="index.html?mode=components-as-pages"></iframe>
   </section>
