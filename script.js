@@ -260,12 +260,16 @@
   }
 
   // Rows from a CSV file or a Test Run become this platform's issues. -> true when accepted.
-  function acceptRows(srcKey, name, rows, kind){
+  // units (Test Runs only): { pages, components } from the run's overview, so every unit the run covers is
+  // present on this platform even with no issues there (redistribute.js, "Test Run units").
+  function acceptRows(srcKey, name, rows, kind, units){
     const cfg = SOURCES[srcKey];
     const statusEl = document.getElementById(cfg.statusId);
     const dzEl = document.getElementById(cfg.dzId);
     dzEl.classList.remove('has-error', 'is-loaded');
-    if (!rows.length || !(CONFIG.columns.page in rows[0]) || !(CONFIG.columns.summary in rows[0])) {
+    const unitCount = units ? (units.pages || []).length + (units.components || []).length : 0;
+    // A run with no issues still says which units exist on this platform, so it is accepted on its unit list.
+    if ((rows.length || !unitCount) && (!rows.length || !(CONFIG.columns.page in rows[0]) || !(CONFIG.columns.summary in rows[0]))) {
       dzEl.classList.add('has-error');
       statusEl.className = 'dz-status err';
       statusEl.textContent = kind === 'Test Run'
@@ -273,10 +277,12 @@
         : 'This file is missing "' + CONFIG.columns.page + '" or "' + CONFIG.columns.summary + '" columns — is it an axe Auditor export?';
       return false;
     }
-    state.files[srcKey] = { name: name, rows: rows };
+    state.files[srcKey] = units ? { name: name, rows: rows, units: units } : { name: name, rows: rows };
     dzEl.classList.add('is-loaded');
     statusEl.className = 'dz-status ok';
-    statusEl.innerHTML = '&#10003; Loaded' + (kind === 'Test Run' ? ' from Test Run' : '') + ' &middot; ' + rows.length + ' issue rows<span class="fname">' + escapeHtml(name) + '</span>';
+    statusEl.innerHTML = '&#10003; Loaded' + (kind === 'Test Run' ? ' from Test Run' : '') + ' &middot; ' + rows.length + ' issue rows' +
+      (units ? ' &middot; ' + (units.pages || []).length + ' pages, ' + (units.components || []).length + ' components' : '') +
+      '<span class="fname">' + escapeHtml(name) + '</span>';
     announce('Loaded ' + srcKey + ' ' + kind + ', ' + rows.length + ' rows.');
     recompute();
     return true;
@@ -318,7 +324,8 @@
           current = runs.load(x.text, { onProgress: p => { const t = runs.progressText(p); if (t) say(LABEL[x.key] + ': ' + t); } });
           const run = await current;
           const parsed = Papa.parse(run.csv || '', { header: true, skipEmptyLines: true });
-          if (acceptRows(x.key, (run.name || 'Test Run') + ' (Test Run)', parsed.data || [], 'Test Run')) done.push(LABEL[x.key]);
+          const units = { pages: run.pages || [], components: run.components || [] };
+          if (acceptRows(x.key, (run.name || 'Test Run') + ' (Test Run)', parsed.data || [], 'Test Run', units)) done.push(LABEL[x.key]);
           else failed.push(LABEL[x.key]);
         } catch (e) {
           if (e.code === 'cancelled') { dzStatus.textContent = 'Drop file here or click to browse'; break; }

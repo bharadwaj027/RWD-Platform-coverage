@@ -271,6 +271,22 @@
   ok(landRemark.indexOf('This occurs on the following component: Cookie Banner (Desktop) and the following page: Home (Desktop).') > 0,
      'project-wide issue mapped onto a manual component -> listed in the component clause');
 
+  // ---- Test Run units: a run's own Pages / Components lists set presence (issues or not) ----
+  log.push('\nTest Run units (presence from the run, not only from issue rows):');
+  var runFiles = { web:{rows:WEB},
+    tablet:{rows:TABLET, units:{ pages:['Home','Contact','Pricing'], components:['Header','Footer'] }},
+    mobile:{rows:MOBILE, units:{ pages:['Home','Contact'], components:['Footer'] }} };
+  var mRun = build({ componentsAsPages:true, files:runFiles });
+  ok(eqArr(page(build(),'contact').presence, ['Desktop']), 'CSV only: Contact (issues only in the web export) is present on Desktop only');
+  ok(eqArr(page(mRun,'contact').presence, ['Desktop','RWD Tablet','RWD Mobile']), 'Tablet + Mobile runs list Contact -> present on all three, with no RWD issues');
+  ok(page(mRun,'pricing') && eqArr(page(mRun,'pricing').presence, ['RWD Tablet']) && page(mRun,'pricing').totalRows === 0, 'a page only the Tablet run lists (no issues anywhere) is a real page on RWD Tablet');
+  ok(page(mRun,'footer') && page(mRun,'footer').isComponent && eqArr(page(mRun,'footer').presence, ['Desktop','RWD Tablet','RWD Mobile']), 'components-as-pages: Footer listed by both RWD runs -> present on all three');
+  ok(mRun.pageCatalog.some(function(c){ return c.key === 'contact' && eqArr(c.presence, ['Desktop','RWD Tablet','RWD Mobile']); }), 'the page list (Pages and platform presence) shows the same');
+  ok(eqArr(scPlatforms(mRun,'contact','1.3.1'), ['Desktop']) && eqArr(scPlatforms(build({ componentsAsPages:true }),'contact','1.3.1'), ['Desktop']), 'issue platforms unchanged: presence never adds platforms to an issue');
+  var mRunDefault = build({ files:runFiles });
+  ok(!page(mRunDefault,'footer'), 'default mode: run components are not turned into pages');
+  ok(!page(build({ componentsAsPages:true }),'pricing'), 'without run units nothing changes');
+
   var v=document.getElementById('verdict');
   if(fail){ v.className='verdict fail'; v.textContent='FAILED — '+fail+' of '+checks+' checks failed'; }
   else { v.className='verdict pass'; v.textContent='PASSED — all '+checks+' checks'; }

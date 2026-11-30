@@ -218,6 +218,26 @@
       });
     });
 
+    // ---- Test Run units -> catalog. A source loaded from an axe Auditor Test Run carries the run's own lists
+    //      (files[src].units = { pages:[names], components:[names] }): every unit the run covers EXISTS on that
+    //      run's platform, whether or not it has issues there. A CSV export lists only units with issues, so for
+    //      CSVs presence still comes from the rows alone. Components count only in components-as-pages mode. ----
+    var runUnits = [];
+    SOURCE_KEYS.forEach(function (srcKey) {
+      var data = files[srcKey];
+      if (!data || !data.units) return;
+      var plat = cfg.sourceDefaults[srcKey];
+      (data.units.pages || []).forEach(function (n) { runUnits.push({ name: n, platform: plat, isComponent: false }); });
+      if (componentsAsPages) (data.units.components || []).forEach(function (n) { runUnits.push({ name: n, platform: plat, isComponent: true }); });
+    });
+    runUnits.forEach(function (ru) {
+      var name = (ru.name != null ? String(ru.name) : '').trim();
+      if (!name) return;
+      var cat = ensureCatalog(name.toLowerCase(), name);
+      cat.presence.add(ru.platform);
+      if (ru.isComponent) cat.isComponent = true;
+    });
+
     // ---- Manual pages -> catalog (presence from the chosen platforms) ----
     manualPages.forEach(function (mp) {
       var name = (mp && mp.name != null ? String(mp.name) : '').trim();
@@ -270,6 +290,17 @@
       if (!rg.pages.has(b.key)) rg.pages.set(b.key, { display: b.display, platforms: new Set() });
       var rgp = rg.pages.get(b.key);
       b.tokens.forEach(function (t) { rgp.platforms.add(t); });
+    });
+
+    // ---- Test Run units that are NOT project-wide are real pages on their run's platform (zero-issue ones too) ----
+    runUnits.forEach(function (ru) {
+      var name = (ru.name != null ? String(ru.name) : '').trim();
+      if (!name) return;
+      var key = name.toLowerCase();
+      if (pwSet.has(key)) return;
+      var p = ensurePage(key, name);
+      p.presence.add(ru.platform);
+      if (ru.isComponent) p.isComponent = true;
     });
 
     // ---- Manual pages that are NOT project-wide become real (zero-issue) pages ----
