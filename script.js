@@ -31,13 +31,9 @@
 
   // "Components as pages" variant (opened via components-as-pages.html, i.e.
   // index.html?mode=components-as-pages): no component mapping step — each component is
-  // listed under its own name with its own issue platforms, exactly like a page.
+  // listed under its own name with its own issue platforms, exactly like a page. It is the suite's
+  // "RWD Coverage" tab, so the page carries no "Components as pages" label of its own.
   const COMPONENTS_AS_PAGES = new URLSearchParams(location.search).get('mode') === 'components-as-pages';
-  if (COMPONENTS_AS_PAGES) {
-    document.title = 'RWD Coverage Ledger (Components as pages)';
-    const h1 = document.querySelector('.masthead h1');
-    if (h1) h1.insertAdjacentHTML('beforeend', ' <span class="mode-badge">Components as pages</span>');
-  }
   let PLATFORMS = [];
 
   // Conformance Calculator data sources (the single source of truth for issue/VPAT
