@@ -249,19 +249,7 @@
       header: true,
       skipEmptyLines: true,
       complete: function(results){
-        const rows = results.data || [];
-        if (!rows.length || !(CONFIG.columns.page in rows[0]) || !(CONFIG.columns.summary in rows[0])) {
-          dzEl.classList.add('has-error');
-          statusEl.className = 'dz-status err';
-          statusEl.textContent = 'This file is missing "' + CONFIG.columns.page + '" or "' + CONFIG.columns.summary + '" columns — is it an axe Auditor export?';
-          return;
-        }
-        state.files[srcKey] = { name: file.name, rows: rows };
-        dzEl.classList.add('is-loaded');
-        statusEl.className = 'dz-status ok';
-        statusEl.innerHTML = '&#10003; Loaded &middot; ' + rows.length + ' issue rows<span class="fname">' + escapeHtml(file.name) + '</span>';
-        announce('Loaded ' + srcKey + ' CSV, ' + rows.length + ' rows.');
-        recompute();
+        acceptRows(srcKey, file.name, results.data || [], 'CSV');
       },
       error: function(err){
         dzEl.classList.add('has-error');
@@ -270,6 +258,88 @@
       }
     });
   }
+
+  // Rows from a CSV file or a Test Run become this platform's issues. -> true when accepted.
+  function acceptRows(srcKey, name, rows, kind){
+    const cfg = SOURCES[srcKey];
+    const statusEl = document.getElementById(cfg.statusId);
+    const dzEl = document.getElementById(cfg.dzId);
+    dzEl.classList.remove('has-error', 'is-loaded');
+    if (!rows.length || !(CONFIG.columns.page in rows[0]) || !(CONFIG.columns.summary in rows[0])) {
+      dzEl.classList.add('has-error');
+      statusEl.className = 'dz-status err';
+      statusEl.textContent = kind === 'Test Run'
+        ? 'This Test Run has no issues to load, or its issue list had no "' + CONFIG.columns.page + '" / "' + CONFIG.columns.summary + '" columns.'
+        : 'This file is missing "' + CONFIG.columns.page + '" or "' + CONFIG.columns.summary + '" columns — is it an axe Auditor export?';
+      return false;
+    }
+    state.files[srcKey] = { name: name, rows: rows };
+    dzEl.classList.add('is-loaded');
+    statusEl.className = 'dz-status ok';
+    statusEl.innerHTML = '&#10003; Loaded' + (kind === 'Test Run' ? ' from Test Run' : '') + ' &middot; ' + rows.length + ' issue rows<span class="fname">' + escapeHtml(name) + '</span>';
+    announce('Loaded ' + srcKey + ' ' + kind + ', ' + rows.length + ' rows.');
+    recompute();
+    return true;
+  }
+
+  // Components-as-pages mode: load each platform's axe Auditor Test Run through A11y Helper (testrun-bridge.js).
+  // Runs are read one after another (A11y Helper reads one at a time); a failed one doesn't stop the others.
+  (function setupTestRuns(){
+    const panel = document.getElementById('runPanel');
+    const runs = window.A11yHelperRuns;
+    if (!panel || !runs || !COMPONENTS_AS_PAGES) return;
+    panel.hidden = false;
+    const loadBtn = document.getElementById('runLoadBtn');
+    const cancelBtn = document.getElementById('runCancelBtn');
+    const statusEl = document.getElementById('runPanelStatus');
+    const LABEL = { web: 'Desktop / Web', tablet: 'RWD Tablet', mobile: 'RWD Mobile' };
+    let current = null, cancelled = false;
+    const say = (msg, kind) => { statusEl.className = 'runpanel-status' + (kind ? ' ' + kind : ''); statusEl.textContent = msg; };
+
+    async function loadAll(){
+      const todo = Object.keys(SOURCES).map(k => ({ key: k, text: document.getElementById('run-' + k).value.trim() })).filter(x => x.text);
+      if (!todo.length) { say('Paste at least one Test Run URL or ID.', 'err'); document.getElementById('run-web').focus(); return; }
+      const bad = todo.filter(x => !runs.runIdOf(x.text));
+      if (bad.length) { say(bad.map(x => LABEL[x.key]).join(', ') + ': not an axe Auditor Test Run URL or ID.', 'err'); document.getElementById('run-' + bad[0].key).focus(); return; }
+      loadBtn.disabled = true;
+      say('Looking for A11y Helper…');
+      if (!await runs.available(1500)) { loadBtn.disabled = false; say(runs.NOT_FOUND, 'err'); return; }
+      cancelled = false;
+      cancelBtn.hidden = false;
+      const done = [], failed = [];
+      for (const x of todo) {
+        if (cancelled) break;
+        const dzStatus = document.getElementById(SOURCES[x.key].statusId);
+        dzStatus.className = 'dz-status';
+        dzStatus.textContent = 'Loading the Test Run…';
+        say(LABEL[x.key] + ': opening the Test Run in axe Auditor…');
+        try {
+          current = runs.load(x.text, { onProgress: p => { const t = runs.progressText(p); if (t) say(LABEL[x.key] + ': ' + t); } });
+          const run = await current;
+          const parsed = Papa.parse(run.csv || '', { header: true, skipEmptyLines: true });
+          if (acceptRows(x.key, (run.name || 'Test Run') + ' (Test Run)', parsed.data || [], 'Test Run')) done.push(LABEL[x.key]);
+          else failed.push(LABEL[x.key]);
+        } catch (e) {
+          if (e.code === 'cancelled') { dzStatus.textContent = 'Drop file here or click to browse'; break; }
+          failed.push(LABEL[x.key] + ' (' + runs.errorText(e) + ')');
+          dzStatus.className = 'dz-status err';
+          dzStatus.textContent = runs.errorText(e);
+        }
+      }
+      current = null;
+      loadBtn.disabled = false;
+      cancelBtn.hidden = true;
+      if (cancelled) say('Loading was cancelled.' + (done.length ? ' Loaded: ' + done.join(', ') + '.' : ''), 'err');
+      else if (failed.length) say((done.length ? 'Loaded: ' + done.join(', ') + '. ' : '') + 'Not loaded: ' + failed.join('; ') + '.', 'err');
+      else say('Loaded the ' + done.join(', ') + ' Test Run' + (done.length > 1 ? 's' : '') + '.', 'ok');
+    }
+
+    loadBtn.addEventListener('click', loadAll);
+    Object.keys(SOURCES).forEach(k => document.getElementById('run-' + k).addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); if (!loadBtn.disabled) loadAll(); }
+    }));
+    cancelBtn.addEventListener('click', () => { cancelled = true; if (current && current.cancel) current.cancel(); });
+  })();
 
   function escapeHtml(s){
     return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
