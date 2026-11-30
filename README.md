@@ -10,13 +10,14 @@ No backend, no build step — just static files.
 - RWD Coverage: https://bharadwaj027.github.io/RWD-Platform-coverage/
 - RWD Coverage, components as pages: https://bharadwaj027.github.io/RWD-Platform-coverage/components-as-pages.html
 - VPAT Merger (separate repo): https://bharadwaj027.github.io/vpat-merger/
+- Conformance Calculator (separate repo `bharadwaj027/vpat-conformance-calculator`): https://bharadwaj027.github.io/vpat-conformance-calculator/
 
 ## Files
 
 | File          | What it is |
 |---------------|------------|
 | `index.html`  | Page structure/markup. Loads `papaparse.min.js` locally, then `style.css` and `script.js`. |
-| `suite.html` | **VPAT Tools Suite** — one page with three tabs: RWD Coverage, RWD Coverage (Components as pages), and the VPAT Merger (separate project `bharadwaj027/vpat-merger`, loaded from GitHub Pages, needs internet). Each tool loads on first open and keeps its state when you switch tabs. `suite.html#merger` opens a tab directly. |
+| `suite.html` | **VPAT Tools Suite** — one page with four tabs: RWD Coverage, RWD Coverage (Components as pages), the VPAT Merger (separate project `bharadwaj027/vpat-merger`) and the Conformance Calculator (separate project `bharadwaj027/vpat-conformance-calculator`: pages-only verdict rule, loads an axe Auditor Test Run by URL through the A11y Helper extension). The two separate projects load from GitHub Pages and need internet. Each tool loads on first open and keeps its state when you switch tabs. `suite.html#merger` / `suite.html#calc` open a tab directly. |
 | `components-as-pages.html` | Opens the "Components as pages" variant of the tool (no component mapping; components listed like pages) — see below. |
 | `style.css`   | All styling. Design tokens (colors, fonts) are CSS variables at the top of the `:root` block. |
 | `script.js`   | App presentation + wiring: rendering the matrix, search/filter/sort, CSV/VPAT export, and the shared-unit mapping UI. The page/rule model itself is built by `redistribute.js`. |
