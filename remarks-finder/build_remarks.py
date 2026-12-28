@@ -6,7 +6,7 @@ Usage:
 
 Writes index.html (finder-template.html with the data inlined) next to this
 script. The VPAT Tools Suite (../suite.html) shows it as the "VPAT Remarks
-Finder" tab, only when the suite is opened from A11y Helper's VPAT add-on.
+Finder" tab (suite.html#remarks).
 Re-run it whenever the workbook or Adithya's tool is updated.
 """
 import difflib

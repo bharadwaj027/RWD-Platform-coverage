@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>VPAT Tools Suite</title>
-<!-- One page, three tools (four inside A11y Helper, which adds the VPAT Remarks Finder). Each tab shows its tool in an iframe that is loaded the first time
+<!-- One page, four tools. Each tab shows its tool in an iframe that is loaded the first time
      the tab is opened and then kept alive, so uploads and mappings survive tab switches.
      The VPAT Merger (bharadwaj027/vpat-merger) and the Conformance Calculator
      (bharadwaj027/vpat-conformance-calculator) are separate projects served from GitHub Pages. -->
@@ -64,9 +64,8 @@
               data-hash="merger">VPAT Merger</button>
       <button role="tab" id="tab-calc" aria-controls="panel-calc" aria-selected="false" tabindex="-1"
               data-hash="calc">Adithya&rsquo;s repo Conformance calculator</button>
-      <!-- Shown only inside A11y Helper's VPAT add-on (see the script below). -->
       <button role="tab" id="tab-remarks" aria-controls="panel-remarks" aria-selected="false" tabindex="-1"
-              data-hash="remarks" data-helper-only hidden>VPAT Remarks Finder</button>
+              data-hash="remarks">VPAT Remarks Finder</button>
     </div>
   </div>
 </header>
@@ -84,7 +83,7 @@
     <div class="panel-tools"><a href="https://bharadwaj027.github.io/vpat-conformance-calculator/" target="_blank" rel="noopener">Open in new tab</a></div>
     <iframe title="Adithya’s repo Conformance calculator" data-src="https://bharadwaj027.github.io/vpat-conformance-calculator/"></iframe>
   </section>
-  <section role="tabpanel" id="panel-remarks" aria-labelledby="tab-remarks" data-helper-only hidden>
+  <section role="tabpanel" id="panel-remarks" aria-labelledby="tab-remarks" hidden>
     <div class="panel-tools"><a href="remarks-finder/index.html" target="_blank" rel="noopener">Open in new tab</a></div>
     <iframe title="VPAT Remarks Finder" data-src="remarks-finder/index.html"></iframe>
   </section>
@@ -92,20 +91,6 @@
 
 <script>
 (function(){
-  // Inside A11y Helper's VPAT add-on an ancestor frame is a chrome-extension:// page
-  // (the same check testrun-bridge.js uses). Helper-only tabs stay hidden everywhere else,
-  // and their panels are removed so they can't be reached through the URL hash either.
-  function inA11yHelper(){
-    var origins = [];
-    try { origins = Array.prototype.slice.call(location.ancestorOrigins || []); } catch (e) { /* not supported */ }
-    return origins.some(function(o){ return /^chrome-extension:\/\//.test(o); });
-  }
-  var helper = inA11yHelper();
-  Array.prototype.forEach.call(document.querySelectorAll('[data-helper-only]'), function(el){
-    if (helper) { if (el.getAttribute('role') === 'tab') el.hidden = false; }
-    else el.parentNode.removeChild(el);
-  });
-
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
 
   function select(tab, focus){
