@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VPAT Remarks Finder</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #4f5866; --line: #d4d9e0;
+    --accent: #0b5cad; --accent-ink: #fff; --focus: #c2410c;
+    --sheet: #e6f0fb; --sheet-ink: #0b4a8b; --adi: #fdf0e1; --adi-ink: #8a4300; --none: #f1f2f4; --none-ink: #4f5866;
+    --ok: #0f6b3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171b; --card: #1d2126; --text: #e8ebef; --muted: #a9b2bd; --line: #353b43;
+      --accent: #6aaef2; --accent-ink: #0d1117; --focus: #ffb27a;
+      --sheet: #16324f; --sheet-ink: #bcd9f7; --adi: #4a2f12; --adi-ink: #ffd8ad; --none: #2a2f36; --none-ink: #c3cad3;
+      --ok: #6ee7a8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  .skip { position: absolute; left: -999px; top: 0; background: var(--accent); color: var(--accent-ink); padding: .5rem 1rem; z-index: 10; }
+  .skip:focus { left: 1rem; top: 1rem; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 1.25rem; }
+  header .wrap { padding-top: 1.25rem; padding-bottom: 1rem; }
+  h1 { margin: 0 0 .25rem; font-size: 1.6rem; }
+  .sub { margin: 0; color: var(--muted); }
+  form.search { margin-top: 1rem; display: grid; gap: .75rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; }
+  label.main { font-weight: 600; display: block; margin-bottom: .3rem; }
+  .qbox { display: flex; gap: .5rem; }
+  input[type=search] { flex: 1; font: inherit; padding: .6rem .75rem; border: 2px solid var(--muted); border-radius: 6px; background: var(--card); color: var(--text); min-width: 0; }
+  select { font: inherit; padding: .35rem .5rem; border: 1px solid var(--muted); border-radius: 6px; background: var(--card); color: var(--text); }
+  .hint { color: var(--muted); font-size: .9rem; margin: .3rem 0 0; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; }
+  .btn { background: var(--accent); color: var(--accent-ink); border: 2px solid var(--accent); padding: .45rem 1rem; font-weight: 600; }
+  .btn-sec { background: transparent; color: var(--accent); border: 1px solid var(--accent); padding: .25rem .65rem; font-size: .875rem; font-weight: 600; }
+  .btn-sec[data-copied] { color: var(--ok); border-color: var(--ok); }
+  .linkish { background: none; border: none; color: var(--accent); text-decoration: underline; padding: 0; font-size: .9rem; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  main { padding: 1.25rem 0 3rem; }
+  #status { font-weight: 600; margin: 0 0 1rem; }
+  .sc { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.25rem 1.25rem; margin-bottom: 1.25rem; }
+  .sc > h2 { margin: 0; font-size: 1.25rem; }
+  .meta { color: var(--muted); font-size: .9rem; margin: .15rem 0 .75rem; }
+  .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .75rem; }
+  .lv { border: 1px solid var(--line); border-radius: 8px; padding: .65rem .8rem; display: flex; flex-direction: column; gap: .4rem; }
+  .lv h3 { font-size: .95rem; margin: 0; }
+  .txt { white-space: pre-wrap; margin: 0; }
+  .empty { color: var(--muted); font-style: italic; margin: 0; }
+  .lvfoot { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: auto; }
+  .badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: .05rem .45rem; border-radius: 999px; }
+  .b-sheet { background: var(--sheet); color: var(--sheet-ink); }
+  .b-adithya { background: var(--adi); color: var(--adi-ink); }
+  .b-none { background: var(--none); color: var(--none-ink); }
+  details { font-size: .9rem; }
+  details summary { cursor: pointer; color: var(--accent); }
+  details .txt { margin: .35rem 0; padding: .4rem .6rem; border-left: 3px solid var(--line); }
+  details .diff { margin-top: .5rem; }
+  details .diff .lbl { font-weight: 600; font-size: .85rem; color: var(--muted); }
+  ins { background: var(--adi); color: var(--adi-ink); text-decoration: underline; text-decoration-thickness: 2px; font-weight: 600; padding: 0 .15em; border-radius: 3px; }
+  del { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 2px; }
+  .key { font-size: .8rem; color: var(--muted); margin: .5rem 0 0; }
+  .bullets-h { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0 .5rem; }
+  .bullets-h h3 { margin: 0; font-size: 1.05rem; }
+  ul.bl { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+  ul.bl > li { border: 1px solid var(--line); border-radius: 8px; padding: .65rem .8rem; }
+  ul.bl h4 { margin: 0; font-size: 1rem; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .6rem; margin-top: .5rem; }
+  .pair > div { display: flex; flex-direction: column; gap: .3rem; }
+  .pair .lbl { font-weight: 600; font-size: .85rem; color: var(--muted); }
+  .pair .btn-sec { align-self: flex-start; }
+  .sel { display: flex; gap: .4rem; align-items: center; font-size: .9rem; margin-top: .5rem; }
+  .combine { margin-top: 1rem; padding: .75rem .9rem; border: 1px dashed var(--muted); border-radius: 8px; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+  .combine fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+  .combine legend { font-weight: 600; float: left; margin-right: .5rem; padding: 0; }
+  .welcome { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.25rem; }
+  .welcome h2 { margin-top: 0; font-size: 1.15rem; }
+  .ex { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; list-style: none; }
+  footer { color: var(--muted); font-size: .85rem; padding-bottom: 2rem; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<a class="skip" href="#results">Skip to results</a>
+<header>
+  <div class="wrap">
+    <h1>VPAT Remarks Finder</h1>
+    <p class="sub">Search a success criterion to get its standard remarks and the bullet points for its issues.</p>
+    <form class="search" role="search" id="form">
+      <div>
+        <label class="main" for="q">Search by SC number, SC name, rule ID or issue text</label>
+        <div class="qbox">
+          <input type="search" id="q" autocomplete="off" aria-describedby="qhint" spellcheck="false">
+          <button class="btn" type="submit">Search</button>
+        </div>
+        <p class="hint" id="qhint">Examples: 1.4.3, contrast, 9.2.4.7 (EN 301 549 maps to WCAG), 502.3, alt-text-missing.</p>
+      </div>
+      <div class="row">
+        <label>Standard
+          <select id="std">
+            <option value="">All</option>
+            <option value="WCAG">WCAG</option>
+            <option value="Section 508">Section 508</option>
+            <option value="EN 301 549">EN 301 549</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="withEmpty"> Include issues that have no VPAT text</label>
+      </div>
+    </form>
+  </div>
+</header>
+<main id="results" tabindex="-1">
+  <div class="wrap">
+    <p id="status" role="status" aria-live="polite"></p>
+    <div id="out"></div>
+  </div>
+</main>
+<footer><div class="wrap" id="foot"></div></footer>
+<p class="sr-only" id="copyLive" role="status" aria-live="assertive"></p>
+
+<script>/*DATA*/</script>
+<script>
+(function () {
+  "use strict";
+  var D = window.REMARKS_DATA;
+  var LEVELS = [["s", "Supports"], ["p", "Partially Supports"], ["d", "Does Not Support"], ["n", "Not Applicable"]];
+  var SRC = { sheet: ["VPAT Generator sheet", "b-sheet"], adithya: ["Adithya's tool", "b-adithya"], none: ["Not in either source", "b-none"] };
+  var MAX = 40;
+
+  // ---- index ----
+  var bySc = {};
+  D.scs.forEach(function (s, i) { s._i = i; (bySc[s.sc] = bySc[s.sc] || []).push(s); });
+  var rulesBySc = {};
+  var orphans = [];
+  D.rules.forEach(function (r) {
+    var list = (r.scs || []).filter(function (sc) { return bySc[sc]; });
+    if (!list.length) orphans.push(r);
+    list.forEach(function (sc) { (rulesBySc[sc] = rulesBySc[sc] || []).push(r); });
+  });
+
+  function stdKey(std) {
+    if (/^WCAG/.test(std)) return "WCAG";
+    if (/^Section 508/.test(std)) return "Section 508";
+    if (/^EN 301 549/.test(std)) return "EN 301 549";
+    return std;
+  }
+  function lc(s) { return (s || "").toLowerCase(); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function hasText(r) { return !!r.one; }
+
+  // EN 301 549 9.x / 10.x / 11.x clauses that mirror WCAG -> WCAG number
+  function wcagFromEn(q) {
+    var m = q.match(/^(9|10|11)\.(\d+\.\d+\.\d+)$/);
+    if (m && bySc[m[2]] && !bySc[q]) return m[2];
+    m = q.match(/^11\.(\d+\.\d+\.\d+)\.\d+$/);
+    if (m && bySc[m[1]]) return m[1];
+    return null;
+  }
+
+  // ---- search ----
+  function search(qRaw, std, withEmpty) {
+    var q = qRaw.trim().replace(/^sc\s*/i, "").replace(/[.\s]+$/, "");
+    var res = []; var note = "";
+    var stdOk = function (s) { return !std || stdKey(s.std) === std; };
+    if (!q) return { res: res, note: note };
+    if (/^\d+(\.\d+)*$/.test(q)) {
+      var mapped = wcagFromEn(q);
+      if (mapped) { note = "EN 301 549 clause " + q + " uses the WCAG " + mapped + " remarks."; q = mapped; }
+      D.scs.forEach(function (s) {
+        if (!stdOk(s) && !mapped) return;
+        if (s.sc === q || s.sc.indexOf(q + ".") === 0) res.push({ s: s, all: true });
+      });
+      return { res: res, note: note };
+    }
+    var words = lc(q).split(/\s+/).filter(Boolean);
+    var hit = function (txt) { txt = lc(txt); return words.every(function (w) { return txt.indexOf(w) >= 0; }); };
+    D.scs.forEach(function (s) {
+      if (!stdOk(s)) return;
+      if (hit(s.sc + " " + s.name + " " + s.cp)) { res.push({ s: s, all: true }); return; }
+      var rs = (rulesBySc[s.sc] || []).filter(function (r) {
+        if (!withEmpty && !hasText(r)) return false;
+        return hit([r.id, r.short, r.one, r.mul, r.desc, (r.cps || []).join(" ")].join(" "));
+      });
+      if (rs.length) res.push({ s: s, all: false, rules: rs });
+    });
+    var orph = orphans.filter(function (r) { return (withEmpty || hasText(r)) && hit([r.id, r.short, r.one, r.desc, (r.cps || []).join(" ")].join(" ")); });
+    return { res: res, note: note, orphans: orph };
+  }
+
+  // ---- render ----
+  function badge(src) { var b = SRC[src] || SRC.none; return '<span class="badge ' + b[1] + '">' + esc(b[0]) + "</span>"; }
+  function copyBtn(text, label) {
+    return '<button type="button" class="btn-sec" data-copy="' + esc(text) + '" aria-label="' + esc(label) + '">Copy</button>';
+  }
+
+  // Inline word diff: words only in Adithya's tool are <ins>, words only in the sheet are <del>.
+  function diffBlock(label, diff, alt, copyLabel) {
+    var body = (diff || [["=", alt]]).map(function (seg) {
+      var t = esc(seg[1]);
+      if (seg[0] === "+") return '<ins><span class="sr-only">[Adithya\'s tool adds: </span>' + t + '<span class="sr-only">]</span></ins>';
+      if (seg[0] === "-") return '<del><span class="sr-only">[only in the sheet: </span>' + t + '<span class="sr-only">]</span></del>';
+      return t;
+    }).join(" ");
+    return '<div class="diff">' + (label ? '<span class="lbl">' + esc(label) + "</span>" : "") +
+      '<p class="txt">' + body + "</p>" + copyBtn(alt, copyLabel) + "</div>";
+  }
+  function diffKey() {
+    return '<p class="key"><ins>Highlighted</ins> = only in Adithya\'s tool. <del>Struck through</del> = only in the sheet.</p>';
+  }
+
+  function ruleItem(r, sc, uid) {
+    var title = r.short || r.id;
+    var h = '<li><h4>' + esc(title) + "</h4>";
+    h += '<p class="meta">' + esc(r.id) + (r.cps ? " · " + esc(r.cps.join(", ")) : "") +
+      (r.impact ? " · " + esc(r.impact) : "") + (r.type ? " · " + esc(r.type) : "") +
+      (r.platform ? " · " + esc(r.platform) : "") + " " + badge(r.src) +
+      (r.sc_inferred ? ' <span class="badge b-none">SC assigned by name</span>' : "") + "</p>";
+    if (hasText(r)) {
+      h += '<div class="pair"><div><span class="lbl">One instance</span><p class="txt">' + esc(r.one) + "</p>" +
+        copyBtn(r.one, "Copy one-instance bullet: " + title) + "</div>";
+      h += '<div><span class="lbl">Multiple instances</span><p class="txt">' + esc(r.mul || "") + "</p>" +
+        (r.mul ? copyBtn(r.mul, "Copy multiple-instance bullet: " + title) : "") + "</div></div>";
+      if (r.alt_one || r.alt_mul) {
+        h += "<details><summary>Adithya's tool wording differs</summary>" +
+          (r.alt_one ? diffBlock("One instance", r.diff_one, r.alt_one, "Copy Adithya's one-instance wording: " + title) : "") +
+          (r.alt_mul ? diffBlock("Multiple instances", r.diff_mul, r.alt_mul, "Copy Adithya's multiple-instance wording: " + title) : "") +
+          diffKey() + "</details>";
+      }
+      h += '<label class="sel"><input type="checkbox" data-pick="' + esc(uid) + '" data-rule="' + esc(r.id) + '"> Add to combined remark</label>';
+    } else {
+      h += '<p class="empty">No VPAT bullet text in the sheet or in Adithya\'s tool' + (r.desc ? ". Issue description:" : ".") + "</p>";
+      if (r.desc) h += '<p class="txt">' + esc(r.desc) + "</p>";
+    }
+    return h + "</li>";
+  }
+
+  var cardRules = {};
+  function scCard(item, withEmpty) {
+    var s = item.s; var uid = "sc" + s._i;
+    var all = (rulesBySc[s.sc] || []).filter(function (r) { return withEmpty || hasText(r); });
+    var shown = item.all ? all : item.rules;
+    cardRules[uid] = all;
+    var h = '<section class="sc" aria-labelledby="' + uid + '-h"><h2 id="' + uid + '-h">' + esc(s.name) + "</h2>";
+    h += '<p class="meta">' + esc(s.std) + (s.cp && s.cp !== s.name ? " · " + esc(s.cp) : "") + "</p>";
+    h += '<div class="levels">';
+    LEVELS.forEach(function (L) {
+      var v = s.lv[L[0]] || { t: "", src: "none" };
+      h += '<div class="lv"><h3>' + L[1] + "</h3>";
+      h += v.t ? '<p class="txt">' + esc(v.t) + "</p>" : '<p class="empty">No remark in either source.</p>';
+      if (v.alt) h += "<details><summary>Adithya's tool wording differs</summary>" +
+        diffBlock("", v.diff, v.alt, "Copy Adithya's " + L[1] + " wording for " + s.sc) + diffKey() + "</details>";
+      h += '<div class="lvfoot">' + (v.t ? copyBtn(v.t, "Copy " + L[1] + " remark for " + s.sc) : "") + badge(v.src) + "</div></div>";
+    });
+    h += "</div>";
+    if (all.length) {
+      h += '<div class="bullets-h"><h3>Bullet points (' + (item.all ? all.length : shown.length + " of " + all.length) + ")</h3>";
+      if (!item.all) h += '<button type="button" class="linkish" data-showall="' + uid + '">Show all ' + all.length + " bullet points for " + esc(s.sc) + "</button>";
+      h += '</div><ul class="bl" id="' + uid + '-list">' + shown.map(function (r) { return ruleItem(r, s.sc, uid); }).join("") + "</ul>";
+      h += '<div class="combine"><fieldset><legend>Combined remark</legend>' +
+        '<label><input type="radio" name="' + uid + '-lv" value="p" checked> Partially Supports</label>' +
+        '<label><input type="radio" name="' + uid + '-lv" value="d"> Does Not Support</label></fieldset>' +
+        '<fieldset><legend class="sr-only">Bullet wording</legend>' +
+        '<label><input type="radio" name="' + uid + '-w" value="one" checked> One instance</label>' +
+        '<label><input type="radio" name="' + uid + '-w" value="mul"> Multiple instances</label></fieldset>' +
+        '<button type="button" class="btn-sec" data-combine="' + uid + '" data-sc="' + esc(s.sc) + '">Copy remark with selected bullets</button></div>';
+    } else {
+      h += '<p class="meta">No bullet points are mapped to ' + esc(s.sc) + ".</p>";
+    }
+    return h + "</section>";
+  }
+
+  function render(fromHash) {
+    var q = document.getElementById("q").value;
+    var std = document.getElementById("std").value;
+    var withEmpty = document.getElementById("withEmpty").checked;
+    var out = document.getElementById("out"); var st = document.getElementById("status");
+    cardRules = {};
+    if (!q.trim()) { st.textContent = ""; out.innerHTML = welcome(); return; }
+    var r = search(q, std, withEmpty);
+    var list = r.res.slice(0, MAX);
+    var html = list.map(function (it) { return scCard(it, withEmpty); }).join("");
+    if (r.orphans && r.orphans.length) {
+      cardRules.orph = r.orphans;
+      html += '<section class="sc" aria-labelledby="orph-h"><h2 id="orph-h">Issues not mapped to a success criterion</h2>' +
+        '<p class="meta">For example EU Web Accessibility Directive rules.</p><ul class="bl">' +
+        r.orphans.map(function (x) { return ruleItem(x, "", "orph"); }).join("") + "</ul></section>";
+    }
+    var nb = list.reduce(function (n, it) { return n + (it.all ? (rulesBySc[it.s.sc] || []).filter(function (x) { return withEmpty || hasText(x); }).length : it.rules.length); }, 0);
+    var msg = r.res.length ? r.res.length + (r.res.length === 1 ? " criterion" : " criteria") + " found" + (r.res.length > MAX ? ", showing the first " + MAX : "") + ", with " + nb + " bullet point" + (nb === 1 ? "" : "s") + "."
+      : (r.orphans && r.orphans.length ? "" : "No matches for \u201c" + q.trim() + "\u201d.");
+    if (r.orphans && r.orphans.length) msg += " " + r.orphans.length + " unmapped issue" + (r.orphans.length === 1 ? "" : "s") + ".";
+    st.textContent = (r.note ? r.note + " " : "") + msg.trim();
+    out.innerHTML = html;
+    if (!fromHash) history.replaceState(null, "", "#q=" + encodeURIComponent(q.trim()) + (std ? "&std=" + encodeURIComponent(std) : ""));
+  }
+
+  function welcome() {
+    var ex = ["1.1.1", "1.4.3", "2.4.7", "4.1.2", "contrast", "focus", "9.1.3.1", "502.3"];
+    return '<div class="welcome"><h2>How to use it</h2><p>Type a success criterion number such as 1.4.3 to see its Supports, Partially Supports, Does Not Support and Not Applicable remarks, and every issue bullet point mapped to it. A shorter number such as 1.4 lists every criterion under it. You can also search words from the criterion name or the issue text.</p>' +
+      "<p>Each text shows where it came from: " + badge("sheet") + " or, where the sheet has nothing, " + badge("adithya") + ". Tick bullet points and use <strong>Copy remark with selected bullets</strong> to copy the remark and the bullets together.</p>" +
+      "<p><strong>Adithya's tool wording differs</strong> appears only when the words really differ. Differences in only the \u201cThis occurs on the following page(s):\u201d phrase, lead-ins such as \u201cThe following exceptions exist:\u201d, a \u201cWeb:\u201d prefix, quote style or spacing are ignored.</p>" +
+      '<h3 style="font-size:1rem">Try</h3><ul class="ex">' + ex.map(function (e) { return '<li><button type="button" class="btn-sec" data-try="' + e + '">' + e + "</button></li>"; }).join("") + "</ul></div>";
+  }
+
+  // ---- copy ----
+  function announce(msg) { var l = document.getElementById("copyLive"); l.textContent = ""; setTimeout(function () { l.textContent = msg; }, 30); }
+  function copyText(text, btn) {
+    var done = function () {
+      if (btn) { btn.setAttribute("data-copied", ""); var t = btn.textContent; btn.textContent = "Copied"; setTimeout(function () { btn.textContent = t === "Copied" ? "Copy" : t; btn.removeAttribute("data-copied"); }, 1500); }
+      announce("Copied to clipboard");
+    };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, function () { fallback(text); done(); }); }
+    else { fallback(text); done(); }
+  }
+  function fallback(text) {
+    var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e) {} document.body.removeChild(ta);
+  }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.hasAttribute("data-copy")) { copyText(b.getAttribute("data-copy"), b); return; }
+    if (b.hasAttribute("data-try")) { document.getElementById("q").value = b.getAttribute("data-try"); render(); document.getElementById("q").focus(); return; }
+    if (b.hasAttribute("data-showall")) {
+      var uid = b.getAttribute("data-showall"); var s = D.scs[+uid.slice(2)];
+      var withEmpty = document.getElementById("withEmpty").checked;
+      var list = document.getElementById(uid + "-list");
+      list.innerHTML = cardRules[uid].map(function (r) { return ruleItem(r, s.sc, uid); }).join("");
+      var h = b.parentNode.querySelector("h3"); h.textContent = "Bullet points (" + cardRules[uid].length + ")";
+      b.remove(); h.setAttribute("tabindex", "-1"); h.focus();
+      announce("Showing all " + cardRules[uid].length + " bullet points");
+      return;
+    }
+    if (b.hasAttribute("data-combine")) {
+      var id = b.getAttribute("data-combine"); var sc = D.scs[+id.slice(2)];
+      var lv = (document.querySelector('input[name="' + id + '-lv"]:checked') || {}).value || "p";
+      var w = (document.querySelector('input[name="' + id + '-w"]:checked') || {}).value || "one";
+      var picked = Array.prototype.slice.call(document.querySelectorAll('input[data-pick="' + id + '"]:checked')).map(function (c) { return c.getAttribute("data-rule"); });
+      if (!picked.length) { announce("Select at least one bullet point first"); b.textContent = "Select bullet points first"; setTimeout(function () { b.textContent = "Copy remark with selected bullets"; }, 1800); return; }
+      var rules = cardRules[id].filter(function (r) { return picked.indexOf(r.id) >= 0; });
+      var head = (sc.lv[lv] && sc.lv[lv].t || "").trim();
+      var text = head + "\n" + rules.map(function (r) { return "\u2022 " + ((w === "mul" && r.mul) ? r.mul : r.one).trim(); }).join("\n");
+      copyText(text, b);
+    }
+  });
+  document.getElementById("form").addEventListener("submit", function (e) { e.preventDefault(); render(); });
+  var timer; document.getElementById("q").addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(render, 250); });
+  document.getElementById("std").addEventListener("change", function () { render(); });
+  document.getElementById("withEmpty").addEventListener("change", function () { render(); });
+
+  function fromHash() {
+    var p = new URLSearchParams(location.hash.slice(1));
+    document.getElementById("q").value = p.get("q") || "";
+    document.getElementById("std").value = p.get("std") || "";
+    render(true);
+  }
+  window.addEventListener("hashchange", fromHash);
+  document.getElementById("foot").innerHTML = "Data built " + esc(D.built) + " from " + esc(D.sources.workbook) + ", with gaps filled from " + esc(D.sources.adithya) + ". " +
+    D.scs.length + " criteria, " + D.rules.filter(hasText).length + " issue bullet points.";
+  fromHash();
+})();
+</script>
+</body>
+</html>

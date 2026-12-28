@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>VPAT Tools Suite</title>
-<!-- One page, three tools. Each tab shows its tool in an iframe that is loaded the first time
+<!-- One page, four tools. Each tab shows its tool in an iframe that is loaded the first time
      the tab is opened and then kept alive, so uploads and mappings survive tab switches.
      The VPAT Merger (bharadwaj027/vpat-merger) and the Conformance Calculator
      (bharadwaj027/vpat-conformance-calculator) are separate projects served from GitHub Pages. -->
@@ -64,6 +64,8 @@
               data-hash="merger">VPAT Merger</button>
       <button role="tab" id="tab-calc" aria-controls="panel-calc" aria-selected="false" tabindex="-1"
               data-hash="calc">Adithya&rsquo;s repo Conformance calculator</button>
+      <button role="tab" id="tab-remarks" aria-controls="panel-remarks" aria-selected="false" tabindex="-1"
+              data-hash="remarks">VPAT Remarks Finder</button>
     </div>
   </div>
 </header>
@@ -80,6 +82,10 @@
   <section role="tabpanel" id="panel-calc" aria-labelledby="tab-calc" hidden>
     <div class="panel-tools"><a href="https://bharadwaj027.github.io/vpat-conformance-calculator/" target="_blank" rel="noopener">Open in new tab</a></div>
     <iframe title="Adithya’s repo Conformance calculator" data-src="https://bharadwaj027.github.io/vpat-conformance-calculator/"></iframe>
+  </section>
+  <section role="tabpanel" id="panel-remarks" aria-labelledby="tab-remarks" hidden>
+    <div class="panel-tools"><a href="remarks-finder/index.html" target="_blank" rel="noopener">Open in new tab</a></div>
+    <iframe title="VPAT Remarks Finder" data-src="remarks-finder/index.html"></iframe>
   </section>
 </main>
 
