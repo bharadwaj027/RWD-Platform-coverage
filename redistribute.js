@@ -184,7 +184,10 @@
         var sc = (row[COLS.successCriteria] || '').toString().trim();
         var group = (row[COLS.checkpointGroup] || '').toString().trim();
         var ruleId = (row[COLS.ruleId] || '').toString().trim();
-        var ruleKey = ruleId ? 'rid:' + ruleId.toLowerCase() : 'cp:' + cpKey;
+        // Rule and checkpoint: a rule's wording can differ by checkpoint (alt-text-missing on 1.1.1.a / 1.1.1.b).
+        // Groups with the same wording are merged back into one remark when the text is built.
+        var cpIdM = /\b(\d+\.\d+\.\d+\.[a-z])\b/i.exec(cpLabel);
+        var ruleKey = ruleId ? 'rid:' + ruleId.toLowerCase() + (cpIdM ? '|' + cpIdM[1].toLowerCase() : '') : 'cp:' + cpKey;
         var summaryStripped = summaryBody(row[COLS.summary]);
 
         if (isComponent) {

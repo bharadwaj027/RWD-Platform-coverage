@@ -45,12 +45,19 @@
   // Both load at startup; if either can't be fetched the tool still works and falls back
   // to emitting the page list on its own (it never invents VPAT wording).
   let VPAT_LOOKUP = {};
+  let VPAT_LOOKUP_CP = {};  // 'rule|checkpoint' -> entry: a rule whose wording differs by checkpoint (alt-text-missing 1.1.1.a / 1.1.1.b)
   let ISSUE_DESC = {};
 
   // bulleted_vpat_text.json is an array of VPAT-Generator rows. Index it by Rule ID,
   // preferring the row that actually carries prose when a rule appears more than once.
+  // The checkpoint id ("1.1.1.b") in a Checkpoint value, or ''.
+  function cpIdOf(v){
+    const m = /\b(\d+\.\d+\.\d+\.[a-z])\b/i.exec(String(v || ''));
+    return m ? m[1].toLowerCase() : '';
+  }
   function buildVpatLookup(rows){
     const map = {};
+    const byCp = {};
     (rows || []).forEach(r => {
       const rid = (r['Rule ID'] || '').toString().trim().toLowerCase();
       if (!rid) return;
@@ -63,11 +70,12 @@
         issueType: r['Issue Type'] || null,
         impact: r['Impact'] || null
       };
-      const existing = map[rid];
-      if (!existing || (!(existing.one || existing.multiple) && (entry.one || entry.multiple))) {
-        map[rid] = entry;
-      }
+      const better = ex => !ex || (!(ex.one || ex.multiple) && (entry.one || entry.multiple));
+      if (better(map[rid])) map[rid] = entry;
+      const cpk = cpIdOf(entry.cp);
+      if (cpk && better(byCp[rid + '|' + cpk])) byCp[rid + '|' + cpk] = entry;
     });
+    VPAT_LOOKUP_CP = byCp;
     return map;
   }
 
@@ -92,10 +100,12 @@
   // issue-descriptions.json for any missing supporting field. Returns null if neither
   // source knows the rule. VPAT prose (one/multiple) only ever comes from the bulleted
   // source — issue-descriptions never supplies prose (so wording is never invented).
-  function vpatEntry(ruleId){
+  // With a checkpoint, that checkpoint's own row wins when it has prose.
+  function vpatEntry(ruleId, checkpoint){
     const rid = (ruleId || '').toString().trim().toLowerCase();
     if (!rid) return null;
-    const base = VPAT_LOOKUP[rid];
+    const own = VPAT_LOOKUP_CP[rid + '|' + cpIdOf(checkpoint)];
+    const base = (own && (own.one || own.multiple)) ? own : VPAT_LOOKUP[rid];
     const desc = ISSUE_DESC[rid];
     if (!base && !desc) return null;
     const e = base ? Object.assign({}, base) : { one: null, multiple: null };
@@ -130,7 +140,7 @@
     })
     .catch(() => { /* keep DEFAULT_CONFIG */ });
 
-  fetch('./bulleted_vpat_text.json')
+  fetch('./bulleted_vpat_text.json?v=2')
     .then(res => (res.ok ? res.json() : null))
     .then(rows => {
       if (rows) {
@@ -529,7 +539,7 @@
     const order = [];
     const normText = s => (s || '').replace(/\s+/g, ' ').trim();
     rules.forEach(rg => {
-      const entry = vpatEntry(rg.ruleId);
+      const entry = vpatEntry(rg.ruleId, rg.checkpoint);
       // Only entries with actual prose merge by text; prose-less rules (best-practice
       // rows exist in the source with null VPAT text) stay separate, keyed by rule, so
       // they don't all collapse into a single empty-text bullet. The merge key is
