@@ -55,9 +55,20 @@
     const m = /\b(\d+\.\d+\.\d+\.[a-z])\b/i.exec(String(v || ''));
     return m ? m[1].toLowerCase() : '';
   }
+  // RULE_SC: rule -> criteria it belongs to; RULE_BY_TEXT: short / description text -> ['rule@criterion'].
+  // Built from both data files; used to spot a Rule ID picked for the wrong criterion (see resolveRule).
+  const RULE_SC = {}, RULE_BY_TEXT = {};
+  const normWords = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function noteRuleText(rid, checkpoint, texts){
+    const m = /^(\d+\.\d+\.\d+)/.exec(String(checkpoint || ''));
+    if (!rid || !m) return;
+    (RULE_SC[rid] = RULE_SC[rid] || new Set()).add(m[1]);
+    texts.forEach(t => { const k = normWords(t); if (k) (RULE_BY_TEXT[k] = RULE_BY_TEXT[k] || new Set()).add(rid + '@' + m[1]); });
+  }
   function buildVpatLookup(rows){
     const map = {};
     const byCp = {};
+    (rows || []).forEach(r => noteRuleText((r['Rule ID'] || '').toString().trim().toLowerCase(), r['Checkpoint'], [r['Short Text'], r['Description Text']]));
     (rows || []).forEach(r => {
       const rid = (r['Rule ID'] || '').toString().trim().toLowerCase();
       if (!rid) return;
@@ -86,6 +97,7 @@
       const id = (it.id || '').toString().trim().toLowerCase();
       if (!id) return;
       const d0 = (it.data && it.data[0]) || {};
+      (it.data || []).forEach(q => noteRuleText(id, q.checkpoint, [it.shortText, it.issueDescText]));
       map[id] = {
         short: it.shortText || null,
         desc: it.issueDescText || null,
@@ -117,6 +129,37 @@
     return e;
   }
 
+  // ---------- Which rule an issue's remark is written from (same rules as the Conformance Calculator) ----------
+  // Auditor issue Rule IDs that are a variant of a rule the VPAT sheet words: -> [rule, checkpoint].
+  const RULE_ALIAS = {
+    'alt-text-dynamic-image-inconsistent-active': ['alt-text-dynamic-image-inconsistent', '1.1.1.a'],
+    'nonvisual-description-missing-multimedia': ['nonvisual-description-missing', '1.2.3.a'],
+    'audio-description-inadequate-aa': ['audio-description-inadequate', '1.2.5.a']
+  };
+  // Automated (axe DevTools) issues whose pages go into a manual rule's remark, under one criterion only. Matched by
+  // Rule ID, or by the issue's Summary / Description text. `label` names them in the hint under the VPAT text.
+  const RULE_MERGE = [
+    { sc: '1.1.1', into: 'alt-text-missing', cp: '1.1.1.b', label: 'Informative images must have accessible names', re: /informative images must have accessible names/i },
+    { sc: '1.3.1', into: 'semantic-heading', cp: '', label: 'Headings must use heading markup', re: /headings must use heading markup/i },
+    { sc: '1.4.3', into: 'contrast-text-4.5-1', cp: '', label: 'Text must have sufficient color contrast', re: /text must have sufficient colou?r contrast/i },
+    { sc: '1.4.3', into: 'contrast-text-4.5-1', cp: '', label: 'The color contrast ratio between text and its background is less than 4.5:1 (color-contrast)', rule: 'color-contrast', re: /the colou?r contrast ratio between text and its background is less than 4\.5:1/i }
+  ];
+  function resolveRule(x){
+    const rid = (x.ruleId || '').toLowerCase();
+    const sc = (/(\d+\.\d+\.\d+)/.exec(x.sc || '') || [])[1] || '';
+    if (RULE_ALIAS[rid]) return { ruleId: RULE_ALIAS[rid][0], cp: RULE_ALIAS[rid][1] };
+    const text = (x.summary || '') + ' ' + (x.desc || '');
+    const m = RULE_MERGE.find(r => r.sc === sc && rid !== r.into && ((r.rule && rid === r.rule) || r.re.test(text)));
+    if (m) return { ruleId: m.into, cp: m.cp, note: { kind: 'merged', label: m.label } };
+    // A Rule ID that belongs to other criteria only (picked by mistake in Auditor): use the rule its Summary matches.
+    if (rid && sc && RULE_SC[rid] && !RULE_SC[rid].has(sc)) {
+      const hit = [normWords(x.summary), normWords(x.desc)].map(t => [...(RULE_BY_TEXT[t] || [])].find(v => v.split('@')[1] === sc)).find(Boolean);
+      const to = hit ? hit.split('@')[0] : '';
+      return { ruleId: to, note: { kind: 'fixed', label: x.ruleId, to } };
+    }
+    return null;
+  }
+
   // Platform parsing (Summary prefix -> platforms) and the whole page/rule model now live
   // in redistribute.js (RWDModel), shared with the regression test. This file keeps only
   // presentation + the shared-unit mapping UI.
@@ -145,10 +188,7 @@
     .then(rows => {
       if (rows) {
         VPAT_LOOKUP = buildVpatLookup(rows);
-        if (state.pages.length) {
-          state.vpatDuplicates = computeVpatDuplicates();
-          render();
-        }
+        if (state.pages.length) recompute(false);
       }
     })
     .catch(() => { /* keep empty VPAT_LOOKUP — page list still generated */ });
@@ -158,10 +198,7 @@
     .then(rows => {
       if (rows) {
         ISSUE_DESC = buildIssueDesc(rows);
-        if (state.pages.length) {
-          state.vpatDuplicates = computeVpatDuplicates();
-          render();
-        }
+        if (state.pages.length) recompute(false);
       }
     })
     .catch(() => { /* supporting source only */ });
@@ -196,6 +233,8 @@
     pageCatalog: [],            // every candidate page (real + project-wide + manual) for the mark grid
     projectWideKeys: [],        // currently-marked project-wide page keys
     pwSections: [],             // project-wide issues grouped into platform sections
+    remEdits: new Map(),        // SC key -> { base, html }: the user's edits to that SC's remarks
+    pageFilter: '',             // results filter: only criteria with this page (page key)
     vpatDuplicates: new Set(),  // final VPAT remark strings that occur more than once (flagged "Duplicate")
     sort: { key: 'sc', dir: 'asc' },
     search: '',
@@ -391,13 +430,15 @@
       manualPages: state.manualPages.map(e => ({ name: e.name, platforms: manualEntryPlatforms(e), isComponent: !!e.isComponent })),
       pwExplicit: state.projectWideExplicit,
       pwIssueMap: state.pwIssueMap,
-      componentsAsPages: COMPONENTS_AS_PAGES
+      componentsAsPages: COMPONENTS_AS_PAGES,
+      resolveRule: resolveRule
     });
 
     state.pages = model.pages;
     state.sharedUnits = model.sharedUnits;
     state.realPageKeys = model.realPageKeys;
     state.pageCatalog = model.pageCatalog;
+    state.componentBlockers = model.componentBlockers || {};
     state.projectWideKeys = model.projectWideKeys;
     state.pwSections = model.pwSections;
 
@@ -474,10 +515,12 @@
             platforms: new Set(),
             counts: emptyCounts(),
             totalRows: 0,
-            pages: new Map()
+            pages: new Map(),
+            blockerPages: new Set() // pages/components with a blocker issue for this criterion
           });
         }
         const g = scMap.get(scKey);
+        if (cp.blocker) g.blockerPages.add(page.display);
         g.checkpointLabels.add(cp.label);
         if (!g.group && cp.group) g.group = cp.group;
         g.totalRows += cp.totalRows;
@@ -502,6 +545,7 @@
           });
         }
         const gp = g.pages.get(page.key);
+        if (cp.direct) gp.direct = true;
         gp.checkpointLabels.add(cp.label);
         gp.totalRows += cp.totalRows;
         (cp.sources || []).forEach(s => gp.sources.add(s));
@@ -520,6 +564,7 @@
       counts: g.counts,
       coverage: g.platforms.size,
       totalRows: g.totalRows,
+      blockerPages: Array.from(g.blockerPages),
       pages: Array.from(g.pages.values())
         .map(p => ({ ...p, coverage: p.platforms.size, checkpointLabels: Array.from(p.checkpointLabels).sort(), sources: Array.from(p.sources).sort() }))
         .sort((a, b) => a.display.localeCompare(b.display))
@@ -539,7 +584,7 @@
     const order = [];
     const normText = s => (s || '').replace(/\s+/g, ' ').trim();
     rules.forEach(rg => {
-      const entry = vpatEntry(rg.ruleId, rg.checkpoint);
+      const entry = vpatEntry(rg.ruleId, rg.cpId || rg.checkpoint);
       // Only entries with actual prose merge by text; prose-less rules (best-practice
       // rows exist in the source with null VPAT text) stay separate, keyed by rule, so
       // they don't all collapse into a single empty-text bullet. The merge key is
@@ -550,12 +595,20 @@
         ? ('t\x01' + normText(entry.one) + '\x01' + normText(entry.multiple))
         : ('r\x01' + (rg.ruleId || rg.checkpoint));
       if (!map.has(textKey)) {
-        map.set(textKey, { one: entry && entry.one, multiple: entry && entry.multiple, hasProse: hasProse, summary: rg.summary || '', pages: new Map() });
+        map.set(textKey, { one: entry && entry.one, multiple: entry && entry.multiple, hasProse: hasProse, summary: rg.summary || '', pages: new Map(), notes: new Map(), ids: new Set() });
         order.push(textKey);
       }
       const m = map.get(textKey);
       // For prose-less rules, keep the first non-empty Summary as the VPAT fallback text.
       if (!m.summary && rg.summary) m.summary = rg.summary;
+      (rg.ids || []).forEach(i => m.ids.add(i));
+      (rg.notes || []).forEach(n => {
+        const k = n.kind + '\x01' + n.label;
+        if (!m.notes.has(k)) m.notes.set(k, { kind: n.kind, label: n.label, to: n.to, ids: new Set(), pages: new Map() });
+        const e = m.notes.get(k);
+        n.ids.forEach(i => e.ids.add(i));
+        n.pages.forEach(p => { const pk = p.toLowerCase().replace(/\s+/g, ' ').trim(); if (!e.pages.has(pk)) e.pages.set(pk, p); });
+      });
       rg.pages.forEach(pg => {
         if (!m.pages.has(pg.key)) m.pages.set(pg.key, { display: pg.display, platforms: new Set(pg.platforms), isComponent: !!pg.isComponent });
         else { const ex = m.pages.get(pg.key); pg.platforms.forEach(p => ex.platforms.add(p)); }
@@ -563,7 +616,8 @@
     });
     return order.map(k => {
       const m = map.get(k);
-      return { one: m.one, multiple: m.multiple, hasProse: m.hasProse, summary: m.summary, pages: Array.from(m.pages.values()) };
+      return { one: m.one, multiple: m.multiple, hasProse: m.hasProse, summary: m.summary, ids: Array.from(m.ids), pages: Array.from(m.pages.values()),
+        notes: Array.from(m.notes.values()).map(n => ({ kind: n.kind, label: n.label, to: n.to, ids: Array.from(n.ids), pages: Array.from(n.pages.values()).sort((a, b) => a.localeCompare(b)) })) };
     });
   }
 
@@ -880,11 +934,18 @@
     const wrap = document.getElementById('pagePresenceWrap');
     const pages = state.pageCatalog || [];
     wrap.hidden = !pages.length;
-    document.getElementById('pagePresenceCount').textContent = pages.length + ' page' + (pages.length === 1 ? '' : 's');
+    // Pages, components and project-wide pages counted apart: only the pages are screens in the page count.
+    const plural = (k, w) => k + ' ' + w + (k === 1 ? '' : 's');
+    const pw = pages.filter(p => p.selected).length;
+    const comps = pages.filter(p => !p.selected && p.isComponent).length;
+    const real = pages.length - pw - comps;
+    document.getElementById('pagePresenceCount').textContent = [plural(real, 'page')]
+      .concat(comps ? [plural(comps, 'component')] : [], pw ? [pw + ' project-wide'] : []).join(' \u00b7 ');
     document.getElementById('pagePresenceList').innerHTML = pages.map(page =>
       '<div class="page-presence-row">' +
         '<span class="page-presence-name">' + escapeHtml(page.display) +
-          (page.isComponent ? '<span class="page-tag component">Component</span>' : '') + '</span>' +
+          (page.isComponent ? '<span class="page-tag component">Component</span>' : '') +
+          (page.selected ? '<span class="page-tag">Project-wide</span>' : '') + '</span>' +
         '<span class="page-presence-platforms">' + escapeHtml(page.presence.length ? page.presence.join(', ') : 'No platform presence recorded') + '</span>' +
       '</div>'
     ).join('');
@@ -1069,6 +1130,9 @@
       const q = state.search.toLowerCase();
       rows = rows.filter(r => scGroupMatchesQuery(r, q));
     }
+    if (state.pageFilter) {
+      rows = rows.filter(r => r.pages.some(p => p.key === state.pageFilter));
+    }
     if (state.tier !== 'all') {
       const tierNum = Number(state.tier);
       rows = rows.filter(r => r.coverage === tierNum);
@@ -1108,6 +1172,40 @@
 
   // "2 components and 5 pages" — components are counted apart from real pages so the
   // panel label matches the VPAT remark's separate component / page clauses.
+  // Conformance, as the Conformance Calculator decides it: Does Not Support if a blocker issue is present
+  // anywhere (a page or a component), or the criterion fails directly on MORE than half of the in-scope pages;
+  // otherwise Partially Supports. Components never count toward the page share, and neither do pages that
+  // only get the failure through a mapped component. Project-wide issues mapped onto pages do count.
+  function inScopePageCount(){
+    return (state.pages || []).filter(p => !p.isComponent).length;
+  }
+  function conformanceFor(group){
+    const total = inScopePageCount();
+    const failing = group.pages.filter(p => !p.isComponent && p.direct).length;
+    const compBlk = (state.componentBlockers && state.componentBlockers[group.sc]) || [];
+    const isComp = new Set(group.pages.filter(p => p.isComponent).map(p => p.display));
+    const blkComps = new Set(compBlk);
+    const blkPages = [];
+    (group.blockerPages || []).forEach(n => { if (isComp.has(n)) blkComps.add(n); else blkPages.push(n); });
+    const blocker = blkComps.size > 0 || blkPages.length > 0;
+    const over50 = total > 0 && failing * 2 > total; // strictly more than half, never a rounded percent
+    const pct = total ? Math.min(100, Math.round(failing / total * 100)) : 0;
+    const reason = [];
+    if (blocker) reason.push('a blocker issue is present' + (blkComps.size ? ' in ' + Array.from(blkComps).join(', ') : '') + (blkPages.length ? (blkComps.size ? ' and on ' : ' on ') + blkPages.join(', ') : ''));
+    if (over50) reason.push('it fails on more than half of in-scope pages');
+    return { verdict: (blocker || over50) ? 'dns' : 'part', failing, total, pct, reason: reason.join(' and ') };
+  }
+  function conformanceHtml(group){
+    const c = conformanceFor(group);
+    const label = c.verdict === 'dns' ? 'Does Not Support' : 'Partially Supports';
+    const why = c.verdict === 'dns'
+      ? 'Does Not Support because ' + c.reason + '.'
+      : 'Partially Supports: no blocker, and it fails on half of the in-scope pages or fewer.';
+    const detail = c.failing + '/' + c.total + ' in-scope pages = ' + c.pct + '%';
+    return '<span class="conf-pill ' + c.verdict + '" title="' + escapeHtml(why + ' Components do not count toward the page share.') + '">' + label + '</span>' +
+      '<span class="conf-detail">' + escapeHtml(detail) + (c.verdict === 'dns' ? ' \u00b7 ' + escapeHtml(c.reason) : '') + '</span>';
+  }
+
   function affectedCountText(pgs){
     const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
     const comps = pgs.filter(p => p.isComponent).length;
@@ -1121,7 +1219,7 @@
     const pgs = visiblePagesFor(group, q);
     const isPagesExpanded = state.pagesExpanded.has(group.key);
     const panelHead = '<div class="cp-panel-head">' +
-      '<p class="cp-panel-label">' + affectedCountText(pgs) + ' affected by this success criterion</p>' +
+      '<p class="cp-panel-label">' + affectedCountText(pgs) + ' affected by this success criterion' + conformanceHtml(group) + '</p>' +
       '<button class="btn ghost panel-collapse-btn" type="button" data-group-key="' + escapeHtml(group.key) + '" aria-expanded="' + isPagesExpanded + '" aria-label="' + (isPagesExpanded ? 'Collapse' : 'Expand') + ' pages for success criterion ' + escapeHtml(group.sc || '') + '">' + (isPagesExpanded ? 'Collapse' : 'Expand') + '</button>' +
       '</div>';
     if (!isPagesExpanded) return panelHead;
@@ -1155,22 +1253,40 @@
   // All of this SC's VPAT remarks in ONE paste-ready field with a single Copy button:
   // one bullet per rule (the Generator's prose + the annotated page list), rendered in
   // Arial 11 so it pastes into the VPAT document as-is.
+  const REMARK_TAGS = ['(Thirdparty content)', '(Responsive web design mobile only)', '(Responsive web design tablet only)', '(Responsive web design mobile and tablet only)'];
   function vpatBlocksHtml(group){
     const rules = (state.rulesBySc && state.rulesBySc.get(group.key)) || [];
     if (!rules.length) return '';
-    const items = mergeRulesByText(rules).map(m => {
+    const merged = mergeRulesByText(rules);
+    const sc = group.sc || '';
+    const hints = merged.map((m, i) => (m.notes || []).map(n => n.kind === 'merged'
+      ? '<div class="hint">Bullet ' + (i + 1) + ' includes pages from the automated issue \u201c' + escapeHtml(n.label) + '\u201d: ' + escapeHtml(n.pages.join('; ')) + '</div>'
+      : '<div class="hint">\u26a0 Bullet ' + (i + 1) + ': issue ' + escapeHtml(n.ids.join(', ') || '(no ID)') + ' has Rule ID \u201c' + escapeHtml(n.label) + '\u201d, which is not a ' + escapeHtml(sc) + ' rule. ' +
+        (n.to ? 'Its Summary matches \u201c' + escapeHtml(n.to) + '\u201d, so that rule\u2019s remark is used.' : 'Its remark is built from its Summary.') + ' Correct the Rule ID in axe Auditor.</div>'
+    ).join('')).join('');
+    const items = merged.map(m => {
       const text = vpatRemark(m);
+      // Duplicate VPAT text is highlighted, with a "duplicate" marker shown (not copied).
       const isDup = state.vpatDuplicates && state.vpatDuplicates.has(text);
-      // Duplicate VPAT text is highlighted and gets a "Duplicate" indicator appended to
-      // every occurrence (not just the second), per the final displayed value.
-      return '<li' + (isDup ? ' class="vpat-dup"' : '') + '>' + vpatDisplayHtml(isDup ? text + ' Duplicate' : text) + '</li>';
+      return '<li' + (isDup ? ' class="dup" title="Duplicate remark \u2014 identical text appears more than once in this report; consider merging before finalizing."' : '') + '>' + vpatDisplayHtml(text) + '</li>';
     }).join('');
-    return '<div class="vpat-section">' +
-      '<div class="vpat-block-head">' +
-      '<span class="vpat-block-title">VPAT text</span>' +
-      '<button class="btn ghost vpat-copy" type="button">Copy</button>' +
-      '</div>' +
-      '<ul class="vpat-text">' + items + '</ul>' +
+    const baseHtml = '<ul>' + items + '</ul>';
+    // Keep the user's edits across re-renders while the generated text is unchanged.
+    const saved = state.remEdits.get(group.key);
+    const bodyHtml = (saved && saved.base === baseHtml) ? saved.html : baseHtml;
+    const src = merged.map((m, i) => {
+      const lbl = 'Bullet ' + (i + 1) + ' \u2014 Issue ID(s): ' + ((m.ids || []).length ? m.ids.join(', ') : 'none found in source data');
+      return '<button type="button" class="infoic" aria-label="' + escapeHtml(lbl) + '" title="' + escapeHtml(lbl) + '">' + (i + 1) + '</button>';
+    }).join(' ');
+    const name = group.group || '';
+    const tagBtns = REMARK_TAGS.map(t => '<button type="button" class="tagbtn" data-tag="' + escapeHtml(t) + '">+ ' + escapeHtml(t) + '</button>').join('');
+    return '<div class="vpat-section rembox" data-group-key="' + escapeHtml(group.key) + '" data-base="' + escapeHtml(baseHtml) + '">' +
+      '<div class="rembox-head"><b>Remarks &amp; Explanations (draft) \u2014 ' + escapeHtml(sc) + (name ? ' ' + escapeHtml(name) : '') + '</b>' +
+      '<button class="vpat-copy" type="button">Copy</button></div>' +
+      '<div class="remedit vpat-text" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Editable remarks and explanations for ' + escapeHtml(sc + (name ? ' ' + name : '')) + '">' + bodyHtml + '</div>' +
+      '<div class="remtags">' + tagBtns + '</div>' +
+      hints +
+      '<div class="hint">Sources: ' + (src || '\u2014') + ' \u2014 hover/focus a number for that bullet\u2019s Issue ID(s). Click into the text to edit; Copy preserves the bulleted list when pasted into Word/your ACR. Tag buttons insert a note at the cursor.</div>' +
       '</div>';
   }
 
@@ -1208,8 +1324,33 @@
       '</button></td></tr>';
   }
 
+  // "Filter by page": every page in the report (not components), as in the Calculator.
+  function renderPageFilter(){
+    const sel = document.getElementById('pageFilter');
+    if (!sel) return;
+    const pages = new Map();
+    (state.scGroups || []).forEach(g => g.pages.forEach(p => { if (!p.isComponent && !pages.has(p.key)) pages.set(p.key, p.display); }));
+    if (state.pageFilter && !pages.has(state.pageFilter)) state.pageFilter = '';
+    const opts = Array.from(pages.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+    sel.innerHTML = '<option value="">All pages</option>' + opts.map(([k, d]) => '<option value="' + escapeHtml(k) + '">' + escapeHtml(d) + '</option>').join('');
+    sel.value = state.pageFilter;
+  }
+
+  function renderPageFilterBanner(count){
+    const el = document.getElementById('pfBanner');
+    if (!el) return;
+    if (!state.pageFilter) { el.innerHTML = ''; el.hidden = true; return; }
+    const sel = document.getElementById('pageFilter');
+    const opt = sel && sel.selectedOptions[0];
+    const name = opt ? opt.textContent : state.pageFilter;
+    el.hidden = false;
+    el.innerHTML = '<div class="pfbanner"><span>Showing only the <b>' + count + '</b> criteri' + (count === 1 ? 'on' : 'a') + ' failing on <b>' + escapeHtml(name) + '</b>. The summary cards above still reflect the whole report.</span><button type="button" class="btn" id="pfClear">Show all pages</button></div>';
+  }
+
   function renderTable(){
+    renderPageFilter();
     const rows = getFilteredSorted();
+    renderPageFilterBanner(rows.length);
     const tbody = document.getElementById('tableBody');
     const q = state.search ? state.search.toLowerCase() : '';
 
@@ -1407,6 +1548,19 @@
     });
   });
 
+  document.getElementById('pageFilter').addEventListener('change', e => {
+    state.pageFilter = e.target.value;
+    renderTable();
+    announce(state.pageFilter ? 'Showing criteria failing on ' + e.target.selectedOptions[0].textContent + '.' : 'Showing all pages.');
+  });
+  document.getElementById('pfBanner').addEventListener('click', e => {
+    if (!e.target.closest('#pfClear')) return;
+    state.pageFilter = '';
+    renderTable();
+    document.getElementById('pageFilter').focus();
+    announce('Showing all pages.');
+  });
+
   document.getElementById('searchInput').addEventListener('input', e => {
     state.search = e.target.value.trim();
     renderTable();
@@ -1597,18 +1751,51 @@
     });
   });
 
+  // Editable remarks: remember edits (kept while the generated text is unchanged) and
+  // the cursor, so a tag button inserts where the user last clicked.
+  const remRanges = new Map();
+  function saveRemark(ed){
+    const box = ed.closest('.vpat-section');
+    if (!box) return;
+    const key = box.getAttribute('data-group-key');
+    state.remEdits.set(key, { base: box.getAttribute('data-base'), html: ed.innerHTML });
+    const sel = window.getSelection();
+    if (sel.rangeCount && ed.contains(sel.anchorNode)) remRanges.set(key, sel.getRangeAt(0).cloneRange());
+  }
+  const tableBodyEl = document.getElementById('tableBody');
+  tableBodyEl.addEventListener('input', e => { const ed = e.target.closest && e.target.closest('.remedit'); if (ed) saveRemark(ed); });
+  ['mouseup', 'keyup'].forEach(ev => tableBodyEl.addEventListener(ev, e => { const ed = e.target.closest && e.target.closest('.remedit'); if (ed) saveRemark(ed); }));
+  tableBodyEl.addEventListener('focusout', e => { const ed = e.target.closest && e.target.closest('.remedit'); if (ed) saveRemark(ed); });
+
   document.getElementById('tableBody').addEventListener('click', e => {
     const copyBtn = e.target.closest('.vpat-copy');
     if (copyBtn) {
-      const list = copyBtn.closest('.vpat-section').querySelector('.vpat-text');
-      const remarks = list ? [...list.querySelectorAll('li')].map(li => li.textContent) : [];
-      const text = remarks.map(r => '• ' + r).join('\n');
-      const html = '<ul style="font-family:Arial,sans-serif;font-size:11pt;">' +
-        remarks.map(r => '<li style="font-family:Arial,sans-serif;font-size:11pt;">' + escapeHtml(r) + '</li>').join('') +
-        '</ul>';
-      const done = () => { const t = copyBtn.textContent; copyBtn.textContent = 'Copied'; setTimeout(() => { copyBtn.textContent = t; }, 1200); };
+      const ed = copyBtn.closest('.vpat-section').querySelector('.remedit');
+      if (!ed) return;
+      // Paste-ready: Arial 11 on every block so Word/the ACR keeps the bulleted list as shown.
+      const clone = ed.cloneNode(true);
+      clone.querySelectorAll('*').forEach(el => { el.removeAttribute('class'); el.removeAttribute('title'); });
+      clone.querySelectorAll('ul, li, p, div').forEach(el => el.setAttribute('style', 'font-family:Arial,sans-serif;font-size:11pt;'));
+      const html = '<div style="font-family:Arial,sans-serif;font-size:11pt;">' + clone.innerHTML + '</div>';
+      const lis = [...ed.querySelectorAll('li')];
+      const text = lis.length ? lis.map(li => '\u2022 ' + li.textContent.trim()).join('\n') : ed.innerText;
+      const done = () => { const t = copyBtn.textContent; copyBtn.textContent = 'Copied!'; setTimeout(() => { copyBtn.textContent = t; }, 1200); };
       copyRich(html, text, done);
-      announce('Copied VPAT text to clipboard.');
+      announce('Copied remarks to clipboard.');
+      return;
+    }
+    const tagBtn = e.target.closest('.tagbtn');
+    if (tagBtn) {
+      const box = tagBtn.closest('.vpat-section');
+      const ed = box && box.querySelector('.remedit');
+      if (!ed) return;
+      ed.focus();
+      const sel = window.getSelection();
+      const savedRange = remRanges.get(box.getAttribute('data-group-key'));
+      if (savedRange && ed.contains(savedRange.startContainer)) { sel.removeAllRanges(); sel.addRange(savedRange); }
+      else { const range = document.createRange(); range.selectNodeContents(ed); range.collapse(false); sel.removeAllRanges(); sel.addRange(range); }
+      document.execCommand('insertText', false, ' ' + tagBtn.getAttribute('data-tag') + ' ');
+      saveRemark(ed);
       return;
     }
     const lvlBtn = e.target.closest('.level-toggle');
@@ -1657,6 +1844,8 @@
     state.files = { web: null, tablet: null, mobile: null };
     state.pages = [];
     state.scGroups = [];
+    state.remEdits = new Map();
+    state.pageFilter = '';
     state.sharedUnits = [];
     state.sharedMap = {};
     state.realPageKeys = [];

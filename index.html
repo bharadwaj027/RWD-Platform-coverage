@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>RWD Coverage Ledger</title>
-<link rel="stylesheet" href="style.css?v=5" />
+<link rel="stylesheet" href="style.css?v=8" />
 <script src="papaparse.min.js"></script>
 </head>
 <body>
@@ -170,6 +170,9 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg>
       <input type="text" id="searchInput" placeholder="Filter by SC number, checkpoint, or page&hellip;" aria-label="Filter by success criteria number, checkpoint, or page" />
     </div>
+    <label class="page-filter">Filter by page:
+      <select id="pageFilter" aria-label="Show only criteria failing on a chosen page"><option value="">All pages</option></select>
+    </label>
     <div class="filter-group" role="group" aria-label="Filter by coverage tier">
       <button class="chip" data-tier="all" aria-pressed="true">All</button>
       <button class="chip" data-tier="3" aria-pressed="false">Full 3/3</button>
@@ -185,6 +188,7 @@
     <button class="btn ghost" id="resetBtn">Clear all files</button>
   </div>
 
+  <div id="pfBanner" hidden></div>
   <div class="table-wrap" id="tableWrap" hidden>
     <table id="matrixTable">
       <thead>
@@ -228,9 +232,9 @@
 </main>
 
 <script src="vpat-format.js?v=2"></script>
-<script src="redistribute.js?v=4"></script>
+<script src="redistribute.js?v=7"></script>
 <script src="testrun-bridge.js?v=2"></script>
-<script src="script.js?v=9" defer></script>
+<script src="script.js?v=13" defer></script>
 
 </body>
 </html>

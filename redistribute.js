@@ -108,6 +108,10 @@
     var pwExplicit = opts.pwExplicit || {};
     var pwIssueMap = opts.pwIssueMap || {};
     var componentsAsPages = !!opts.componentsAsPages;
+    // opts.resolveRule({ ruleId, sc, cpLabel, summary, desc }) -> null, or { ruleId, cp, note } when an issue's remark
+    // belongs to another rule: an automated issue counted under a manual rule (note.kind 'merged'), or a Rule ID that
+    // belongs to another criterion (note.kind 'fixed'). Notes are kept per rule group with the pages they brought in.
+    var resolveRule = typeof opts.resolveRule === 'function' ? opts.resolveRule : null;
 
     // Platform AVAILABILITY of a page ("which platforms does this page exist on?") is kept
     // separate from issue APPLICABILITY ("which platforms does this issue occur on?"). A
@@ -150,16 +154,27 @@
     }
     function ensureCheckpoint(container, cpKey, cpLabel, sc, group) {
       if (!container.has(cpKey)) {
-        container.set(cpKey, { label: cpLabel, sc: sc, group: group, platforms: new Set(), counts: emptyCounts(), totalRows: 0, sources: new Set() });
+        container.set(cpKey, { label: cpLabel, sc: sc, group: group, platforms: new Set(), counts: emptyCounts(), totalRows: 0, sources: new Set(), direct: false, blocker: false });
       }
       return container.get(cpKey);
     }
-    function ensureRule(ruleKey, ruleId, sc, cpLabel) {
-      if (!rulesMap.has(ruleKey)) rulesMap.set(ruleKey, { ruleId: ruleId, sc: sc, checkpoint: cpLabel, summary: '', pages: new Map() });
+    function ensureRule(ruleKey, ruleId, sc, cpLabel, cpId) {
+      if (!rulesMap.has(ruleKey)) rulesMap.set(ruleKey, { ruleId: ruleId, sc: sc, checkpoint: cpLabel, cpId: cpId || '', summary: '', pages: new Map(), notes: new Map(), ids: new Set() });
       return rulesMap.get(ruleKey);
+    }
+    // A note (see resolveRule) on a rule group, with the page it brought in.
+    function noteRule(rg, note, issueId, display) {
+      if (!note) return;
+      var k = note.kind + '\x01' + note.label;
+      if (!rg.notes.has(k)) rg.notes.set(k, { kind: note.kind, label: note.label, to: note.to || '', ids: new Set(), pages: new Set() });
+      var n = rg.notes.get(k);
+      if (issueId) n.ids.add(issueId);
+      if (display) n.pages.add(display);
     }
     // Record a representative (prefix-stripped) summary for a rule, first non-empty wins.
     function noteRuleSummary(rg, s) { if (rg && !rg.summary && s) rg.summary = s; }
+    // Blocker severity, as the Conformance Calculator reads it: a blocker anywhere makes the criterion Does Not Support.
+    function isBlocker(impact) { return /blocker/i.test(impact || ''); }
 
     // ---- Pass 1: read rows. Components accumulate now; page rows buffer for pass 2. ----
     SOURCE_KEYS.forEach(function (srcKey) {
@@ -184,11 +199,19 @@
         var sc = (row[COLS.successCriteria] || '').toString().trim();
         var group = (row[COLS.checkpointGroup] || '').toString().trim();
         var ruleId = (row[COLS.ruleId] || '').toString().trim();
+        var cpIdM = /\b(\d+\.\d+\.\d+\.[a-z])\b/i.exec(cpLabel);
+        var cpId = cpIdM ? cpIdM[1].toLowerCase() : '';
+        var summaryStripped = summaryBody(row[COLS.summary]);
+        var issueIdRaw = (COLS.issueId && row[COLS.issueId] != null) ? String(row[COLS.issueId]).trim() : '';
+        var note = null;
+        if (resolveRule) {
+          var rr = resolveRule({ ruleId: ruleId, sc: sc, cpLabel: cpLabel, summary: summaryStripped,
+            desc: (COLS.description && row[COLS.description] != null) ? String(row[COLS.description]) : '' });
+          if (rr) { ruleId = rr.ruleId || ''; if (rr.cp) cpId = rr.cp; note = rr.note || null; }
+        }
         // Rule and checkpoint: a rule's wording can differ by checkpoint (alt-text-missing on 1.1.1.a / 1.1.1.b).
         // Groups with the same wording are merged back into one remark when the text is built.
-        var cpIdM = /\b(\d+\.\d+\.\d+\.[a-z])\b/i.exec(cpLabel);
-        var ruleKey = ruleId ? 'rid:' + ruleId.toLowerCase() + (cpIdM ? '|' + cpIdM[1].toLowerCase() : '') : 'cp:' + cpKey;
-        var summaryStripped = summaryBody(row[COLS.summary]);
+        var ruleKey = ruleId ? 'rid:' + ruleId.toLowerCase() + (cpId ? '|' + cpId : '') : 'cp:' + cpKey;
 
         if (isComponent) {
           var uKey = unitKeyFor('component', pageRaw);
@@ -197,9 +220,12 @@
           u.totalRows += 1; if (sc) u.scSet.add(sc);
           var ucp = ensureCheckpoint(u.checkpoints, cpKey, cpLabel, sc, group);
           ucp.totalRows += 1;
+          if (isBlocker(COLS.impact && row[COLS.impact])) ucp.blocker = true;
           tokens.forEach(function (t) { u.platforms.add(t); ucp.platforms.add(t); ucp.counts[t] += 1; });
-          if (!u.rules.has(ruleKey)) u.rules.set(ruleKey, { ruleId: ruleId, sc: sc, checkpoint: cpLabel, summary: '', platforms: new Set() });
+          if (!u.rules.has(ruleKey)) u.rules.set(ruleKey, { ruleId: ruleId, sc: sc, checkpoint: cpLabel, cpId: cpId, summary: '', platforms: new Set(), notes: [], ids: new Set() });
           var urule = u.rules.get(ruleKey);
+          if (note) urule.notes.push({ note: note, id: issueIdRaw });
+          if (issueIdRaw) urule.ids.add(issueIdRaw);
           if (!urule.summary && summaryStripped) urule.summary = summaryStripped;
           tokens.forEach(function (t) { urule.platforms.add(t); });
           return;
@@ -216,7 +242,7 @@
         pageBuffer.push({
           key: key, display: pageRaw, srcDefault: defaultPlatform, tokens: tokens,
           cpLabel: cpLabel, cpKey: cpKey, sc: sc, group: group, ruleId: ruleId, ruleKey: ruleKey,
-          id: idRaw, impact: impact, desc: desc, summary: summaryStripped, isComponent: isComponentUnit
+          id: idRaw, impact: impact, desc: desc, summary: summaryStripped, isComponent: isComponentUnit, cpId: cpId, note: note
         });
       });
     });
@@ -274,7 +300,7 @@
         pwIssues.push({
           id: id, page: b.display, pageKey: b.key, impact: b.impact, sc: b.sc, desc: b.desc,
           platforms: b.tokens.slice(), cpLabel: b.cpLabel, cpKey: b.cpKey, group: b.group,
-          ruleId: b.ruleId, ruleKey: b.ruleKey, summary: b.summary
+          ruleId: b.ruleId, ruleKey: b.ruleKey, summary: b.summary, cpId: b.cpId, note: b.note
         });
         return;
       }
@@ -287,9 +313,13 @@
       b.tokens.forEach(function (t) { p.platforms.add(t); p.counts[t] += 1; });
       var cp = ensureCheckpoint(p.checkpoints, b.cpKey, b.cpLabel, b.sc, b.group);
       cp.totalRows += 1;
+      cp.direct = true; // fails on this page itself (not through a mapped component)
+      if (isBlocker(b.impact)) cp.blocker = true;
       b.tokens.forEach(function (t) { cp.platforms.add(t); cp.counts[t] += 1; });
-      var rg = ensureRule(b.ruleKey, b.ruleId, b.sc, b.cpLabel);
+      var rg = ensureRule(b.ruleKey, b.ruleId, b.sc, b.cpLabel, b.cpId);
       noteRuleSummary(rg, b.summary);
+      noteRule(rg, b.note, b.id, p.display);
+      if (b.id) rg.ids.add(b.id);
       if (!rg.pages.has(b.key)) rg.pages.set(b.key, { display: b.display, platforms: new Set() });
       var rgp = rg.pages.get(b.key);
       b.tokens.forEach(function (t) { rgp.platforms.add(t); });
@@ -325,18 +355,22 @@
       return PLATFORMS.filter(function (t) { return platformSet.has(t) && page.presence.has(t); });
     }
     // A single (sc/checkpoint, platforms) failure onto one page, credited to `source`.
-    function applyFailure(pageKey, cpKey, cpLabel, sc, group, ruleKey, ruleId, platformSet, source, summary) {
+    function applyFailure(pageKey, cpKey, cpLabel, sc, group, ruleKey, ruleId, platformSet, source, summary, cpId, note, issueId, impact) {
       var p = pagesMap.get(pageKey);
       if (!p) return false;
       var keep = surviving(platformSet, p);
       if (!keep.length) return false;
       var cp = ensureCheckpoint(p.checkpoints, cpKey, cpLabel, sc, group);
       cp.sources.add(source);
+      cp.direct = true; // a project-wide issue mapped onto this page counts as a direct page failure
+      if (isBlocker(impact)) cp.blocker = true;
       cp.totalRows += 1; p.totalRows += 1;
       keep.forEach(function (t) { cp.platforms.add(t); p.platforms.add(t); cp.counts[t] += 1; p.counts[t] += 1; });
       p.redistributedFrom.add(source);
-      var rg = ensureRule(ruleKey, ruleId, sc, cpLabel);
+      var rg = ensureRule(ruleKey, ruleId, sc, cpLabel, cpId);
       noteRuleSummary(rg, summary);
+      noteRule(rg, note, issueId, p.display);
+      if (issueId && String(issueId).indexOf('auto:') !== 0) rg.ids.add(issueId);
       if (!rg.pages.has(pageKey)) rg.pages.set(pageKey, { display: p.display, platforms: new Set() });
       var rgp = rg.pages.get(pageKey);
       keep.forEach(function (t) { rgp.platforms.add(t); });
@@ -364,8 +398,10 @@
         u.rules.forEach(function (ur, ruleKey) {
           var keep = surviving(ur.platforms, p);
           if (!keep.length) return;
-          var rg = ensureRule(ruleKey, ur.ruleId, ur.sc, ur.checkpoint);
+          var rg = ensureRule(ruleKey, ur.ruleId, ur.sc, ur.checkpoint, ur.cpId);
           noteRuleSummary(rg, ur.summary);
+          (ur.notes || []).forEach(function (n) { noteRule(rg, n.note, n.id, p.display); });
+          (ur.ids || []).forEach(function (i) { rg.ids.add(i); });
           if (!rg.pages.has(tk)) rg.pages.set(tk, { display: p.display, platforms: new Set() });
           var rgp = rg.pages.get(tk);
           keep.forEach(function (t) { rgp.platforms.add(t); });
@@ -408,7 +444,7 @@
         : sel.mode === 'pages' ? (sel.pages || []).filter(function (k) { return applicableSet.has(k); })
         : [];
       var platSet = new Set(iss.platforms);
-      targets.forEach(function (tk) { applyFailure(tk, iss.cpKey, iss.cpLabel, iss.sc, iss.group, iss.ruleKey, iss.ruleId, platSet, iss.page, iss.summary); });
+      targets.forEach(function (tk) { applyFailure(tk, iss.cpKey, iss.cpLabel, iss.sc, iss.group, iss.ruleKey, iss.ruleId, platSet, iss.page, iss.summary, iss.cpId, iss.note, iss.id, iss.impact); });
 
       sec.issues.push({
         id: iss.id, page: iss.page, impact: iss.impact, sc: iss.sc, desc: iss.desc,
@@ -443,7 +479,8 @@
 
     var ruleGroups = Array.from(rulesMap.values())
       .map(function (rg) {
-        return { ruleId: rg.ruleId, sc: rg.sc, checkpoint: rg.checkpoint, summary: rg.summary,
+        return { ruleId: rg.ruleId, sc: rg.sc, checkpoint: rg.checkpoint, cpId: rg.cpId, summary: rg.summary, ids: Array.from(rg.ids),
+          notes: Array.from(rg.notes.values()).map(function (n) { return { kind: n.kind, label: n.label, to: n.to, ids: Array.from(n.ids), pages: Array.from(n.pages) }; }),
           pages: Array.from(rg.pages, function (kv) {
             var pg = pagesMap.get(kv[0]);
             return { key: kv[0], display: kv[1].display, platforms: kv[1].platforms, isComponent: !!(pg && pg.isComponent) };
@@ -451,7 +488,19 @@
       })
       .sort(function (a, b) { return compareSC(a.sc, b.sc) || a.checkpoint.localeCompare(b.checkpoint); });
 
+    // Components with a blocker per criterion, mapped or not: in the Calculator a component never adds to the
+    // page share, but a blocker on one makes the criterion Does Not Support.
+    var componentBlockers = {};
+    componentsMap.forEach(function (u) {
+      u.checkpoints.forEach(function (ucp) {
+        if (!ucp.blocker || !ucp.sc) return;
+        (componentBlockers[ucp.sc] = componentBlockers[ucp.sc] || []);
+        if (componentBlockers[ucp.sc].indexOf(u.display) < 0) componentBlockers[ucp.sc].push(u.display);
+      });
+    });
+
     return {
+      componentBlockers: componentBlockers,
       pages: pages, ruleGroups: ruleGroups, sharedUnits: sharedUnits, realPageKeys: realPageKeys,
       pageCatalog: pageCatalog, projectWideKeys: Array.from(pwSet), pwSections: pwSections
     };

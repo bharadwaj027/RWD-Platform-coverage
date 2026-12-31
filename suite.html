@@ -9,31 +9,37 @@
      The VPAT Merger (bharadwaj027/vpat-merger) and the Conformance Calculator
      (bharadwaj027/vpat-conformance-calculator) are separate projects served from GitHub Pages. -->
 <style>
+  /* Same look as the VPAT Conformance Calculator's header and tab bar (Deque brand tokens). */
   :root{
-    --paper:#F5F7F4; --ink:#16241F; --ink-soft:#4B5A54; --line:#D8DED9;
-    --indigo:#2E3A6B; --indigo-deep:#1F2850; --indigo-ink:#EDEFF7; --indigo-soft:#B9C2E8;
-    --amber:#A0651C; --amber-bg:#F5E9D6;
+    --font:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --dq-navy:#16233b; --dq-navy2:#0f1a2d; --dq-blue:#0b5fb0; --dq-focus:#ffb000;
+    --paper:#f4f6f9; --ink:#1b2430; --ink-soft:#55606e; --line:#d9dfe8;
+    --indigo:#0b5fb0; --amber:#8a5a00; --amber-bg:#fbf0db;
   }
   *{ box-sizing:border-box; }
   html,body{ margin:0; height:100%; background:var(--paper); color:var(--ink);
-    font-family:'IBM Plex Sans', system-ui, sans-serif; font-size:14.5px; }
+    font-family:var(--font); font-size:15px; }
   body{ display:flex; flex-direction:column; }
-  :focus-visible{ outline:3px solid #fff; outline-offset:2px; border-radius:4px; }
+  :focus-visible{ outline:3px solid var(--dq-focus); outline-offset:2px; }
 
-  .suite-bar{ background:linear-gradient(180deg, var(--indigo) 0%, var(--indigo-deep) 100%);
-    color:var(--indigo-ink); padding:12px 24px 0; border-bottom:3px solid var(--indigo-deep); }
+  .suite-bar{ background:var(--dq-navy); color:#fff; padding:14px 22px 0; }
   .suite-bar-inner{ max-width:1180px; margin:0 auto; }
-  .suite-title{ margin:0 0 10px; font-family:'Fraunces', Georgia, serif; font-weight:600; font-size:19px; }
-  .suite-title span{ display:block; font-family:'IBM Plex Mono', monospace; font-size:10.5px;
-    font-weight:400; letter-spacing:.14em; text-transform:uppercase; color:var(--indigo-soft); }
+  .suite-title{ margin:0 0 10px; font-weight:600; font-size:21px; line-height:1.25; }
+  .suite-title span{ display:block; font-size:11px; font-weight:400; letter-spacing:.08em;
+    text-transform:uppercase; color:#c7d3e6; margin-bottom:2px; }
 
-  [role="tablist"]{ display:flex; gap:4px; flex-wrap:wrap; }
-  [role="tab"]{ appearance:none; border:0; cursor:pointer; font:inherit; font-weight:500;
-    color:var(--indigo-ink); background:rgba(255,255,255,.08);
-    padding:9px 16px 10px; border-radius:6px 6px 0 0; display:flex; align-items:center; gap:8px; }
-  [role="tab"]:hover{ background:rgba(255,255,255,.16); }
-  [role="tab"][aria-selected="true"]{ background:var(--paper); color:var(--ink); }
-  .tab-note{ font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:.06em;
+  /* Tab bar like the Calculator's: dark strip, white text, amber line under the selected tab */
+  [role="tablist"]{ display:flex; gap:4px; overflow-x:auto; }
+  /* the strip runs the full width of the window, the tabs stay in line with the title */
+  .suite-tabs-strip{ background:var(--dq-navy2); border-bottom:1px solid #2a3a57; margin:0 -22px; padding:0 22px; }
+  .suite-tabs-strip > [role="tablist"]{ max-width:1180px; margin:0 auto; }
+  [role="tab"]{ appearance:none; border:0; border-bottom:3px solid transparent; border-radius:0; cursor:pointer;
+    font:inherit; font-size:14px; font-weight:600; color:#c7d3e6; background:transparent;
+    padding:14px 18px; white-space:nowrap; display:flex; align-items:center; gap:8px; }
+  [role="tab"]:hover{ background:rgba(255,255,255,.06); color:#fff; }
+  [role="tab"][aria-selected="true"]{ color:#fff; border-bottom-color:var(--dq-focus); }
+  [role="tab"]:focus-visible{ outline:3px solid var(--dq-focus); outline-offset:-3px; }
+  .tab-note{ font-size:11px; font-weight:600; letter-spacing:.06em;
     text-transform:uppercase; padding:1px 6px; border-radius:4px;
     background:var(--amber-bg); color:var(--amber); }
 
@@ -47,7 +53,8 @@
 
   @media (max-width:600px){
     .suite-bar{ padding:10px 16px 0; }
-    [role="tab"]{ padding:8px 10px; font-size:13px; }
+    .suite-tabs-strip{ margin:0 -16px; padding:0 16px; }
+    [role="tab"]{ padding:10px 12px; font-size:13px; }
     .panel-tools{ padding:6px 16px; }
   }
 </style>
@@ -57,6 +64,8 @@
 <header class="suite-bar">
   <div class="suite-bar-inner">
     <h1 class="suite-title"><span>VPAT support</span>VPAT Tools Suite</h1>
+  </div>
+  <div class="suite-tabs-strip">
     <div role="tablist" aria-label="Tools">
       <button role="tab" id="tab-components" aria-controls="panel-components" aria-selected="true" tabindex="0"
               data-hash="components">RWD Coverage</button>

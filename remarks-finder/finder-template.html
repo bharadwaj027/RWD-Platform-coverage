@@ -5,46 +5,45 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VPAT Remarks Finder</title>
 <style>
+  /* Deque palette, as the suite's other tabs (Conformance Calculator, RWD Coverage, VPAT Merger). */
   :root {
-    --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #4f5866; --line: #d4d9e0;
-    --accent: #0b5cad; --accent-ink: #fff; --focus: #c2410c;
-    --sheet: #e6f0fb; --sheet-ink: #0b4a8b; --adi: #fdf0e1; --adi-ink: #8a4300; --none: #f1f2f4; --none-ink: #4f5866;
-    --ok: #0f6b3a;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #14171b; --card: #1d2126; --text: #e8ebef; --muted: #a9b2bd; --line: #353b43;
-      --accent: #6aaef2; --accent-ink: #0d1117; --focus: #ffb27a;
-      --sheet: #16324f; --sheet-ink: #bcd9f7; --adi: #4a2f12; --adi-ink: #ffd8ad; --none: #2a2f36; --none-ink: #c3cad3;
-      --ok: #6ee7a8;
-    }
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --dq-navy: #16233b; --dq-blue: #0b5fb0; --dq-blue2: #084a8a; --dq-sky: #e8f0fb; --dq-sky2: #c9d8ee;
+    --bg: #f4f6f9; --card: #fff; --text: #1b2430; --muted: #55606e; --line: #d9dfe8; --line2: #b9c3d1;
+    --accent: #0b5fb0; --accent-ink: #fff; --focus: #ffb000;
+    --sheet: #e8f0fb; --sheet-ink: #0b4a8b; --adi: #fbf0db; --adi-ink: #8a5a00; --none: #e9edf2; --none-ink: #4b5563;
+    --ok: #1d6b3f;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  body { margin: 0; font: 15px/1.5 var(--font); background: var(--bg); color: var(--text); }
   .skip { position: absolute; left: -999px; top: 0; background: var(--accent); color: var(--accent-ink); padding: .5rem 1rem; z-index: 10; }
   .skip:focus { left: 1rem; top: 1rem; }
-  header { background: var(--card); border-bottom: 1px solid var(--line); }
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 1.25rem; }
-  header .wrap { padding-top: 1.25rem; padding-bottom: 1rem; }
-  h1 { margin: 0 0 .25rem; font-size: 1.6rem; }
+  header { background: var(--dq-navy); color: #fff; border-bottom: 4px solid var(--dq-blue); }
+  header .sub { color: #c9d3e1; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 22px; }
+  header .wrap { padding-top: 18px; padding-bottom: 16px; }
+  h1 { margin: 0 0 .25rem; font-size: 21px; font-weight: 700; }
   .sub { margin: 0; color: var(--muted); }
-  form.search { margin-top: 1rem; display: grid; gap: .75rem; }
+  .searchcard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 20px 0 0; }
+  form.search { display: grid; gap: .75rem; }
   .row { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; }
-  label.main { font-weight: 600; display: block; margin-bottom: .3rem; }
+  label.main { font-weight: 600; display: block; margin-bottom: .3rem; font-size: 14px; }
   .qbox { display: flex; gap: .5rem; }
-  input[type=search] { flex: 1; font: inherit; padding: .6rem .75rem; border: 2px solid var(--muted); border-radius: 6px; background: var(--card); color: var(--text); min-width: 0; }
-  select { font: inherit; padding: .35rem .5rem; border: 1px solid var(--muted); border-radius: 6px; background: var(--card); color: var(--text); }
-  .hint { color: var(--muted); font-size: .9rem; margin: .3rem 0 0; }
-  button { font: inherit; cursor: pointer; border-radius: 6px; }
-  .btn { background: var(--accent); color: var(--accent-ink); border: 2px solid var(--accent); padding: .45rem 1rem; font-weight: 600; }
-  .btn-sec { background: transparent; color: var(--accent); border: 1px solid var(--accent); padding: .25rem .65rem; font-size: .875rem; font-weight: 600; }
+  input[type=search] { flex: 1; font: inherit; padding: .6rem .75rem; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); color: var(--text); min-width: 0; }
+  select { font: inherit; font-size: 14px; padding: .35rem .5rem; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); color: var(--text); }
+  .hint { color: var(--muted); font-size: 13px; margin: .3rem 0 0; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; }
+  .btn { background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); padding: 6px 16px; font-size: 14px; font-weight: 600; }
+  .btn:hover { background: var(--dq-blue2); border-color: var(--dq-blue2); }
+  .btn-sec { background: var(--card); color: var(--text); border: 1px solid var(--line2); padding: 4px 12px; font-size: 13px; font-weight: 400; }
+  .btn-sec:hover { background: var(--dq-sky); }
   .btn-sec[data-copied] { color: var(--ok); border-color: var(--ok); }
   .linkish { background: none; border: none; color: var(--accent); text-decoration: underline; padding: 0; font-size: .9rem; }
   :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   main { padding: 1.25rem 0 3rem; }
   #status { font-weight: 600; margin: 0 0 1rem; }
-  .sc { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.25rem 1.25rem; margin-bottom: 1.25rem; }
-  .sc > h2 { margin: 0; font-size: 1.25rem; }
+  .sc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.25rem 1.25rem; margin-bottom: 1.25rem; }
+  .sc > h2 { margin: 0; font-size: 17px; color: var(--dq-navy); }
   .meta { color: var(--muted); font-size: .9rem; margin: .15rem 0 .75rem; }
   .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .75rem; }
   .lv { border: 1px solid var(--line); border-radius: 8px; padding: .65rem .8rem; display: flex; flex-direction: column; gap: .4rem; }
@@ -74,11 +73,11 @@
   .pair .lbl { font-weight: 600; font-size: .85rem; color: var(--muted); }
   .pair .btn-sec { align-self: flex-start; }
   .sel { display: flex; gap: .4rem; align-items: center; font-size: .9rem; margin-top: .5rem; }
-  .combine { margin-top: 1rem; padding: .75rem .9rem; border: 1px dashed var(--muted); border-radius: 8px; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+  .combine { margin-top: 1rem; padding: .75rem .9rem; border: 1px dashed var(--line2); border-radius: 10px; background: #fafbfd; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
   .combine fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
   .combine legend { font-weight: 600; float: left; margin-right: .5rem; padding: 0; }
-  .welcome { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.25rem; }
-  .welcome h2 { margin-top: 0; font-size: 1.15rem; }
+  .welcome { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.25rem; }
+  .welcome h2 { margin-top: 0; font-size: 17px; color: var(--dq-navy); }
   .ex { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; list-style: none; }
   footer { color: var(--muted); font-size: .85rem; padding-bottom: 2rem; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -90,6 +89,9 @@
   <div class="wrap">
     <h1>VPAT Remarks Finder</h1>
     <p class="sub">Search a success criterion to get its standard remarks and the bullet points for its issues.</p>
+  </div>
+</header>
+<div class="wrap"><div class="searchcard">
     <form class="search" role="search" id="form">
       <div>
         <label class="main" for="q">Search by SC number, SC name, rule ID or issue text</label>
@@ -111,8 +113,7 @@
         <label><input type="checkbox" id="withEmpty"> Include issues that have no VPAT text</label>
       </div>
     </form>
-  </div>
-</header>
+</div></div>
 <main id="results" tabindex="-1">
   <div class="wrap">
     <p id="status" role="status" aria-live="polite"></p>
