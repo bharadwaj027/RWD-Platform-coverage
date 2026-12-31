@@ -232,6 +232,24 @@
   function announce(msg){
     document.getElementById('ariaLive').textContent = msg;
   }
+  // Put focus back on a button the re-render replaced (Select matches).
+  function refocus(sel, attr, value){
+    const b = [...document.querySelectorAll(sel)].find(x => x.getAttribute(attr) === value);
+    if (b) b.focus();
+  }
+  // Filter boxes narrow their page list as you type (or paste), like the Calculator's.
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.matches && t.matches('.map-filter')){
+      const unit = t.getAttribute('data-unit');
+      pasteBox('map:' + unit).raw = t.value;
+      applyPasteFilter(t.closest('.mapping-unit'), mappingRealPages(), t.value, '.map-page', '.map-page-cb');
+    } else if (t.matches && t.matches('.pw-filter')){
+      const id = t.getAttribute('data-issue');
+      pasteBox('pw:' + id).raw = t.value;
+      applyPasteFilter(t.closest('.pw-issue'), issueApplicablePages(id), t.value, '.pw-page', '.pw-page-cb');
+    }
+  });
 
   function handleFile(srcKey, file){
     const cfg = SOURCES[srcKey];
@@ -558,6 +576,58 @@
       !(((state.sharedMap[u.key] || {}).pages || []).length)).length;
   }
 
+  // ---------- Pasted page lists ("Select matches") ----------
+  // Same rules as the VPAT Conformance Calculator: one page per line (or comma-separated),
+  // leading bullets stripped, case / spacing / trailing period ignored. Never split on " - ":
+  // real names contain it ("Exam - Results").
+  function normPageName(s){
+    return String(s).replace(/\s+/g, ' ').trim().replace(/\.+$/, '').trim().toLowerCase();
+  }
+  function parsePageTokens(str){
+    if (!str) return [];
+    return [...new Set(String(str).split(/\r?\n|,/)
+      .map(s => normPageName(s.replace(/^\s*[-*\u2022]\s*/, ''))).filter(Boolean))];
+  }
+  // Pages a filter box shows, and "Select matches" selects: exactly the VPAT Conformance
+  // Calculator's rule. Two or more pasted lines: only pages whose full name is one of them
+  // ("Home" selects "Home", never "Home loans"). One line or typed text: pages whose name
+  // contains it. Empty: every page.
+  function pastedPages(pages, raw){
+    const tokens = parsePageTokens(raw);
+    if (tokens.length > 1){
+      const set = new Set(tokens);
+      return pages.filter(pg => set.has(normPageName(pg.display)));
+    }
+    const q = (raw || '').trim().toLowerCase();
+    return pages.filter(pg => pg.display.toLowerCase().includes(q));
+  }
+  function missingPastedTokens(pages, raw){
+    const tokens = parsePageTokens(raw);
+    if (tokens.length < 2) return [];
+    const have = new Set(pages.map(pg => normPageName(pg.display)));
+    return tokens.filter(t => !have.has(t));
+  }
+  function pastedMatchMessage(n, missing){
+    let msg = n ? '\u2713 selected ' + n + ' matching page' + (n === 1 ? '' : 's') : 'No pages matched \u2014 check spelling or paste exact page names.';
+    if (missing.length) msg += ' \u00b7 ' + missing.length + ' not found: ' + missing.slice(0, 4).map(x => '\u201c' + x + '\u201d').join(', ') + (missing.length > 4 ? '\u2026' : '');
+    return msg;
+  }
+  // What each filter box holds and its last message, kept across re-renders.
+  // Keys: 'map:' + unit key, 'pw:' + issue id.
+  const pasteBoxes = {};
+  function pasteBox(key){ return pasteBoxes[key] || (pasteBoxes[key] = { raw: '', hint: '' }); }
+  function pasteHintHtml(key){
+    return '<div class="paste-hint" data-paste="' + escapeHtml(key) + '" aria-live="polite">' + escapeHtml(pasteBox(key).hint) + '</div>';
+  }
+  // Show only the pages the box's text matches, as the Calculator's list does while you type.
+  function applyPasteFilter(container, pages, raw, labelSel, cbSel){
+    const shown = new Set(pastedPages(pages, raw).map(pg => pg.key));
+    container.querySelectorAll(labelSel).forEach(l => {
+      const cb = l.querySelector(cbSel);
+      l.hidden = !!cb && !shown.has(cb.getAttribute('data-page'));
+    });
+  }
+
   // Real pages offered as mapping targets for every component, alphabetical.
   function mappingRealPages(){
     return state.pages.map(p => ({ key: p.key, display: p.display }))
@@ -611,8 +681,9 @@
       const scs = u.scList.length ? u.scList.join(', ') : '';
       const titleMeta = plats + ' · ' + u.totalRows + ' issue' + (u.totalRows === 1 ? '' : 's') +
         (u.scList.length ? ' · SC ' + u.scList.join(', ') : '');
+      const shownKeys = new Set(pastedPages(realPages, pasteBox('map:' + u.key).raw).map(pg => pg.key));
       const checks = realPages.map(pg =>
-        '<label class="map-page' + (selectedKeys.has(pg.key) ? ' on' : '') + '">' +
+        '<label class="map-page' + (selectedKeys.has(pg.key) ? ' on' : '') + '"' + (shownKeys.has(pg.key) ? '' : ' hidden') + '>' +
           '<input type="checkbox" class="map-page-cb" data-unit="' + escapeHtml(u.key) + '" data-page="' + escapeHtml(pg.key) + '"' +
           (selectedKeys.has(pg.key) ? ' checked' : '') + ' /> ' +
           escapeHtml(pg.display) +
@@ -630,9 +701,10 @@
           '<button class="btn ghost map-clear" type="button" data-unit="' + escapeHtml(u.key) + '" title="Unmap ' + escapeHtml(u.display) + '">Clear</button>' +
         '</div>' +
         '<div class="mapping-unit-filter">' +
-          '<textarea class="map-filter" data-unit="' + escapeHtml(u.key) + '" placeholder="Filter, or paste one page per line to select…" rows="2" aria-label="Filter or paste pages for ' + escapeHtml(u.display) + '"></textarea>' +
+          '<textarea class="map-filter" data-unit="' + escapeHtml(u.key) + '" placeholder="Filter, or paste one page per line to select…" rows="2" aria-label="Filter or paste pages for ' + escapeHtml(u.display) + '">' + escapeHtml(pasteBox('map:' + u.key).raw) + '</textarea>' +
           '<button class="btn map-selectmatches" type="button" data-unit="' + escapeHtml(u.key) + '">Select matches</button>' +
         '</div>' +
+        pasteHintHtml('map:' + u.key) +
         '<div class="mapping-unit-pages">' + checks + '</div>' +
       '</div>';
     }).join('');
@@ -858,9 +930,10 @@
   function renderPwIssue(sec, iss){
     const mapped = new Set(iss.mappedPageKeys);
     const on = k => (iss.mode === 'all' || mapped.has(k));
+    const shownKeys = new Set(pastedPages(sec.applicablePages, pasteBox('pw:' + iss.id).raw).map(pg => pg.key));
     const checks = sec.applicablePages.length
       ? sec.applicablePages.map(pg =>
-          '<label class="pw-page' + (on(pg.key) ? ' on' : '') + '">' +
+          '<label class="pw-page' + (on(pg.key) ? ' on' : '') + '"' + (shownKeys.has(pg.key) ? '' : ' hidden') + '>' +
             '<input type="checkbox" class="pw-page-cb" data-issue="' + escapeHtml(iss.id) + '" data-page="' + escapeHtml(pg.key) + '"' + (on(pg.key) ? ' checked' : '') + ' /> ' +
             escapeHtml(pg.display) +
           '</label>'
@@ -880,9 +953,10 @@
         '<button class="btn ghost pw-clear" type="button" data-issue="' + escapeHtml(iss.id) + '">Clear</button>' +
       '</div>' +
       '<div class="pw-issue-filter">' +
-        '<textarea class="pw-filter" data-issue="' + escapeHtml(iss.id) + '" placeholder="Filter, or paste one page per line to select…" rows="2" aria-label="Filter or paste pages for issue ' + escapeHtml(iss.id) + '"></textarea>' +
+        '<textarea class="pw-filter" data-issue="' + escapeHtml(iss.id) + '" placeholder="Filter, or paste one page per line to select…" rows="2" aria-label="Filter or paste pages for issue ' + escapeHtml(iss.id) + '">' + escapeHtml(pasteBox('pw:' + iss.id).raw) + '</textarea>' +
         '<button class="btn pw-selectmatches" type="button" data-issue="' + escapeHtml(iss.id) + '">Select matches</button>' +
       '</div>' +
+      pasteHintHtml('pw:' + iss.id) +
       '<div class="pw-issue-pages">' + checks + '</div>' +
     '</div>';
   }
@@ -1405,17 +1479,15 @@
       const unit = smBtn.getAttribute('data-unit');
       const card = smBtn.closest('.mapping-unit');
       const ta = card && card.querySelector('.map-filter');
-      const queries = ((ta && ta.value) || '').split(/[\n,]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
-      if (!queries.length) return;
+      const raw = (ta && ta.value) || '';
+      const all = mappingRealPages();
+      const m = pastedPages(all, raw);
       const sel = currentUnitSelection(unit);
-      let n = 0;
-      mappingRealPages().forEach(pg => {
-        const d = pg.display.toLowerCase();
-        if (queries.some(q => d === q || d.includes(q))) { if (!sel.has(pg.key)) { sel.add(pg.key); n++; } }
-      });
+      m.forEach(pg => sel.add(pg.key));
       state.sharedMap[unit] = { mode: 'pages', pages: Array.from(sel) };
+      Object.assign(pasteBox('map:' + unit), { raw, hint: pastedMatchMessage(m.length, missingPastedTokens(all, raw)) });
       recompute(true);
-      announce(n + ' page' + (n === 1 ? '' : 's') + ' selected.');
+      refocus('.map-selectmatches', 'data-unit', unit);
       return;
     }
   });
@@ -1486,18 +1558,15 @@
       const id = smBtn.getAttribute('data-issue');
       const block = smBtn.closest('.pw-issue');
       const ta = block && block.querySelector('.pw-filter');
-      const queries = ((ta && ta.value) || '').split(/[\n,]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
-      if (!queries.length) return;
+      const raw = (ta && ta.value) || '';
       const apps = issueApplicablePages(id);
+      const m = pastedPages(apps, raw);
       const sel = currentIssueSelection(id);
-      let n = 0;
-      apps.forEach(pg => {
-        const d = pg.display.toLowerCase();
-        if (queries.some(q => d === q || d.includes(q))){ if (!sel.has(pg.key)){ sel.add(pg.key); n++; } }
-      });
+      m.forEach(pg => sel.add(pg.key));
       state.pwIssueMap[id] = { mode: 'pages', pages: Array.from(sel) };
+      Object.assign(pasteBox('pw:' + id), { raw, hint: pastedMatchMessage(m.length, missingPastedTokens(apps, raw)) });
       recompute(true);
-      announce(n + ' page' + (n === 1 ? '' : 's') + ' selected for issue ' + id + '.');
+      refocus('.pw-selectmatches', 'data-issue', id);
       return;
     }
   });
