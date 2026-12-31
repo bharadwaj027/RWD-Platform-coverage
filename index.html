@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>RWD Coverage Ledger</title>
-<link rel="stylesheet" href="style.css?v=8" />
+<link rel="stylesheet" href="style.css?v=9" />
 <script src="papaparse.min.js"></script>
 </head>
 <body>
@@ -173,6 +173,10 @@
     <label class="page-filter">Filter by page:
       <select id="pageFilter" aria-label="Show only criteria failing on a chosen page"><option value="">All pages</option></select>
     </label>
+    <label class="page-filter" title="The denominator for the conformance page share. Pages with zero issues never appear in the CSV, so set the real in-scope page count here to avoid inflated percentages. Count every audited page, including any project-wide container; marked project-wide pages are subtracted automatically.">Total pages in scope:
+      <input type="number" id="totPages" min="0" placeholder="auto" aria-describedby="totPagesNote" />
+      <span class="tot-note" id="totPagesNote">count all audited pages; project-wide pages are removed automatically</span>
+    </label>
     <div class="filter-group" role="group" aria-label="Filter by coverage tier">
       <button class="chip" data-tier="all" aria-pressed="true">All</button>
       <button class="chip" data-tier="3" aria-pressed="false">Full 3/3</button>
@@ -234,7 +238,7 @@
 <script src="vpat-format.js?v=2"></script>
 <script src="redistribute.js?v=7"></script>
 <script src="testrun-bridge.js?v=2"></script>
-<script src="script.js?v=13" defer></script>
+<script src="script.js?v=14" defer></script>
 
 </body>
 </html>

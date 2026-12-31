@@ -235,6 +235,7 @@
     pwSections: [],             // project-wide issues grouped into platform sections
     remEdits: new Map(),        // SC key -> { base, html }: the user's edits to that SC's remarks
     pageFilter: '',             // results filter: only criteria with this page (page key)
+    totalPages: '',             // typed "Total pages in scope" (blank = the pages known here)
     vpatDuplicates: new Set(),  // final VPAT remark strings that occur more than once (flagged "Duplicate")
     sort: { key: 'sc', dir: 'asc' },
     search: '',
@@ -1176,8 +1177,15 @@
   // anywhere (a page or a component), or the criterion fails directly on MORE than half of the in-scope pages;
   // otherwise Partially Supports. Components never count toward the page share, and neither do pages that
   // only get the failure through a mapped component. Project-wide issues mapped onto pages do count.
+  // In-scope pages, as the Calculator counts them: the pages known here (components and project-wide pages
+  // left out), or the typed "Total pages in scope" when it is larger. The typed total counts every audited
+  // page, project-wide containers included, so the marked project-wide pages are subtracted from it first.
   function inScopePageCount(){
-    return (state.pages || []).filter(p => !p.isComponent).length;
+    const known = (state.pages || []).filter(p => !p.isComponent).length;
+    const typed = parseInt(state.totalPages, 10);
+    if (!(typed > 0)) return known;
+    const pw = (state.pageCatalog || []).filter(p => p.selected && !p.isComponent).length;
+    return Math.max(Math.max(0, typed - pw), known);
   }
   function conformanceFor(group){
     const total = inScopePageCount();
@@ -1548,6 +1556,12 @@
     });
   });
 
+  let totTimer = null;
+  document.getElementById('totPages').addEventListener('input', e => {
+    clearTimeout(totTimer);
+    totTimer = setTimeout(() => { state.totalPages = e.target.value.trim(); renderTable(); }, 250);
+  });
+
   document.getElementById('pageFilter').addEventListener('change', e => {
     state.pageFilter = e.target.value;
     renderTable();
@@ -1846,6 +1860,8 @@
     state.scGroups = [];
     state.remEdits = new Map();
     state.pageFilter = '';
+    state.totalPages = '';
+    document.getElementById('totPages').value = '';
     state.sharedUnits = [];
     state.sharedMap = {};
     state.realPageKeys = [];

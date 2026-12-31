@@ -683,3 +683,5 @@
   .conf-pill.dns{ background:var(--rust-bg); color:var(--rust); }
   .conf-pill.part{ background:var(--amber-bg); color:var(--amber); }
   .cp-panel-label .conf-detail{ margin-left:8px; font-size:12px; color:var(--ink-soft); text-transform:none; letter-spacing:0; font-weight:400; }
+  .page-filter input[type=number]{ width:78px; font:inherit; font-size:13px; padding:5px 8px; border:1px solid var(--line-strong); border-radius:8px; background:#fff; color:var(--ink); }
+  .page-filter .tot-note{ font-size:12px; color:var(--ink-soft); }
