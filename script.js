@@ -229,7 +229,7 @@
     manualSeq: 0,               // id generator for manual pages
     pendingManualPlatforms: [], // platforms multi-selected for the page being added (source of truth)
     projectWideExplicit: {},    // pageKey -> bool: user overrides of the auto project-wide marking (sticks)
-    pwIssueMap: {},             // issueId -> { mode:'all'|'pages'|'none', pages:[pageKey,...] } (persisted)
+    pwIssueMap: {},             // issue uid (section::Issue ID) -> { mode:'all'|'pages'|'none', pages:[pageKey,...] } (persisted)
     pageCatalog: [],            // every candidate page (real + project-wide + manual) for the mark grid
     projectWideKeys: [],        // currently-marked project-wide page keys
     pwSections: [],             // project-wide issues grouped into platform sections
@@ -459,7 +459,7 @@
     const liveCatalogKeys = new Set(state.pageCatalog.map(c => c.key));
     Object.keys(state.projectWideExplicit).forEach(k => { if (!liveCatalogKeys.has(k)) delete state.projectWideExplicit[k]; });
     const liveIssueIds = new Set();
-    state.pwSections.forEach(s => s.issues.forEach(i => liveIssueIds.add(i.id)));
+    state.pwSections.forEach(s => s.issues.forEach(i => liveIssueIds.add(i.uid)));
     Object.keys(state.pwIssueMap).forEach(id => { if (!liveIssueIds.has(id)) delete state.pwIssueMap[id]; });
 
     state.scGroups = buildScGroups(state.pages);
@@ -987,14 +987,16 @@
   // issue expands to the full applicable list before a single page is unticked).
   function currentIssueSelection(id){
     for (const sec of state.pwSections){
-      const iss = sec.issues.find(i => i.id === id);
+      const iss = sec.issues.find(i => i.uid === id);
       if (iss) return new Set(iss.mappedPageKeys);
     }
     return new Set();
   }
+  // The Auditor Issue ID of a listed copy's key (section::Issue ID, #n for a repeat).
+  function issueIdOf(uid){ return String(uid).replace(/^.*?::/, '').replace(/#\d+$/, ''); }
   function issueApplicablePages(id){
     for (const sec of state.pwSections){
-      if (sec.issues.some(i => i.id === id)) return sec.applicablePages;
+      if (sec.issues.some(i => i.uid === id)) return sec.applicablePages;
     }
     return [];
   }
@@ -1002,16 +1004,16 @@
   function renderPwIssue(sec, iss){
     const mapped = new Set(iss.mappedPageKeys);
     const on = k => (iss.mode === 'all' || mapped.has(k));
-    const shownKeys = new Set(pastedPages(sec.applicablePages, pasteBox('pw:' + iss.id).raw).map(pg => pg.key));
+    const shownKeys = new Set(pastedPages(sec.applicablePages, pasteBox('pw:' + iss.uid).raw).map(pg => pg.key));
     const checks = sec.applicablePages.length
       ? sec.applicablePages.map(pg =>
           '<label class="pw-page' + (on(pg.key) ? ' on' : '') + '"' + (shownKeys.has(pg.key) ? '' : ' hidden') + '>' +
-            '<input type="checkbox" class="pw-page-cb" data-issue="' + escapeHtml(iss.id) + '" data-page="' + escapeHtml(pg.key) + '"' + (on(pg.key) ? ' checked' : '') + ' /> ' +
+            '<input type="checkbox" class="pw-page-cb" data-issue="' + escapeHtml(iss.uid) + '" data-page="' + escapeHtml(pg.key) + '"' + (on(pg.key) ? ' checked' : '') + ' /> ' +
             escapeHtml(pg.display) +
           '</label>'
         ).join('')
       : '<p class="pw-empty">No applicable pages for this platform yet — add one under &ldquo;Add pages manually&rdquo;.</p>';
-    return '<div class="pw-issue" data-issue="' + escapeHtml(iss.id) + '">' +
+    return '<div class="pw-issue" data-issue="' + escapeHtml(iss.uid) + '">' +
       '<div class="pw-issue-head">' +
         '<span class="pw-issue-id">' + escapeHtml(iss.id) + '</span>' +
         (iss.impact ? '<span class="pw-sev ' + sevClass(iss.impact) + '">' + escapeHtml(iss.impact) + '</span>' : '') +
@@ -1021,14 +1023,14 @@
       '</div>' +
       (iss.desc ? '<p class="pw-issue-desc">' + escapeHtml(iss.desc) + '</p>' : '') +
       '<div class="pw-issue-controls">' +
-        '<button class="btn ghost pw-all" type="button" data-issue="' + escapeHtml(iss.id) + '">All pages (' + iss.applicableCount + ')</button>' +
-        '<button class="btn ghost pw-clear" type="button" data-issue="' + escapeHtml(iss.id) + '">Clear</button>' +
+        '<button class="btn ghost pw-all" type="button" data-issue="' + escapeHtml(iss.uid) + '">All pages (' + iss.applicableCount + ')</button>' +
+        '<button class="btn ghost pw-clear" type="button" data-issue="' + escapeHtml(iss.uid) + '">Clear</button>' +
       '</div>' +
       '<div class="pw-issue-filter">' +
-        '<textarea class="pw-filter" data-issue="' + escapeHtml(iss.id) + '" placeholder="Filter, or paste one page per line to select…" rows="2" aria-label="Filter or paste pages for issue ' + escapeHtml(iss.id) + '">' + escapeHtml(pasteBox('pw:' + iss.id).raw) + '</textarea>' +
-        '<button class="btn pw-selectmatches" type="button" data-issue="' + escapeHtml(iss.id) + '">Select matches</button>' +
+        '<textarea class="pw-filter" data-issue="' + escapeHtml(iss.uid) + '" placeholder="Filter, or paste one page per line to select…" rows="2" aria-label="Filter or paste pages for issue ' + escapeHtml(iss.id) + '">' + escapeHtml(pasteBox('pw:' + iss.uid).raw) + '</textarea>' +
+        '<button class="btn pw-selectmatches" type="button" data-issue="' + escapeHtml(iss.uid) + '">Select matches</button>' +
       '</div>' +
-      pasteHintHtml('pw:' + iss.id) +
+      pasteHintHtml('pw:' + iss.uid) +
       '<div class="pw-issue-pages">' + checks + '</div>' +
     '</div>';
   }
@@ -1720,7 +1722,7 @@
       const id = allBtn.getAttribute('data-issue');
       state.pwIssueMap[id] = { mode: 'all', pages: [] };
       recompute(true);
-      announce('Issue ' + id + ' mapped to all applicable pages.');
+      announce('Issue ' + issueIdOf(id) + ' mapped to all applicable pages.');
       return;
     }
     const clrBtn = e.target.closest('.pw-clear');
@@ -1728,7 +1730,7 @@
       const id = clrBtn.getAttribute('data-issue');
       state.pwIssueMap[id] = { mode: 'none', pages: [] };
       recompute(true);
-      announce('Issue ' + id + ' mapping cleared.');
+      announce('Issue ' + issueIdOf(id) + ' mapping cleared.');
       return;
     }
     const smBtn = e.target.closest('.pw-selectmatches');

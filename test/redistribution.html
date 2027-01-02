@@ -287,6 +287,16 @@
   ok(!page(mRunDefault,'footer'), 'default mode: run components are not turned into pages');
   ok(!page(build({ componentsAsPages:true }),'pricing'), 'without run units nothing changes');
 
+  // ---- The same project-wide issue uploaded for two platforms: each listed copy is mapped apart ----
+  log.push('\nSame project-wide Issue ID in two uploads (one selection per platform section):');
+  var dupFiles = { web:{rows:WEB}, tablet:null, mobile:{rows:MOBILE.concat([ r({ 'Test Unit':'Project Wide', 'Unit Type':'Page', 'Issue ID':'PW-DESK', 'Impact':'moderate', 'Description':'Missing landmark', 'Summary':'RWD Mobile - missing landmark', 'Success Criteria':'3.3.1', 'Checkpoint':'3.3.1.a', 'Rule Id':'landmark', 'Issue Status':'Open' }) ])} };
+  var copies = function(m){ return m.pwSections.reduce(function(a,s){ return a.concat(s.issues.filter(function(i){ return i.id === 'PW-DESK'; }).map(function(i){ return { sec:s.key, uid:i.uid, mapped:i.mappedPageKeys }; })); }, []); };
+  var c0 = copies(build({ files:dupFiles }));
+  ok(c0.length === 2 && c0[0].uid !== c0[1].uid, 'PW-DESK is listed in two sections with two different keys');
+  var deskUid = (c0.find(function(c){ return c.sec === 'desktop'; }) || {}).uid;
+  var c1 = copies(build({ files:dupFiles, pwIssueMap: (function(o){ o[deskUid] = { mode:'pages', pages:['contact'] }; return o; })({}) }));
+  ok(eqArr(c1.map(function(c){ return c.sec + ':' + c.mapped.join(','); }).sort(), ['desktop:contact','mobile:']), 'pages chosen for the Desktop copy are not chosen for the RWD Mobile copy');
+
   var v=document.getElementById('verdict');
   if(fail){ v.className='verdict fail'; v.textContent='FAILED — '+fail+' of '+checks+' checks failed'; }
   else { v.className='verdict pass'; v.textContent='PASSED — all '+checks+' checks'; }

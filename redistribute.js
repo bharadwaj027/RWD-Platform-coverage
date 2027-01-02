@@ -88,7 +88,9 @@
   //     sharedMap: { [componentKey]: { mode:'all'|'pages'|'none', pages:[pageKey,...] } },
   //     manualPages: [ { name, platforms:['Desktop', ...], isComponent:bool } ],
   //     pwExplicit: { [pageKey]: bool },              // user overrides of the auto project-wide marking
-  //     pwIssueMap: { [issueId]: { mode:'all'|'pages'|'none', pages:[pageKey,...] } },
+  //     pwIssueMap: { [issue uid]: { mode:'all'|'pages'|'none', pages:[pageKey,...] } },
+  //       (uid = platform section key + '::' + Issue ID, so the same issue uploaded for two platforms is
+  //        listed and mapped apart in each section, never one shared selection)
   //     componentsAsPages: bool  // true = components are ordinary pages (no mapping step): they
   //                              // appear under their own name with their own issue platforms
   //   }
@@ -430,6 +432,7 @@
 
     // ---- Project-wide issues: classify, map, redistribute ----
     var sectionMap = new Map(); // bucketKey -> section
+    var usedUids = new Set();   // each listed copy of an issue gets its own key (see pwIssueMap above)
     pwIssues.forEach(function (iss) {
       var bucket = classifyBucket(iss.platforms, PLATFORMS);
       var sec = sectionMap.get(bucket.key);
@@ -439,7 +442,11 @@
       }
       var applicableKeys = sec.applicablePages.map(function (p) { return p.key; });
       var applicableSet = new Set(applicableKeys);
-      var sel = pwIssueMap[iss.id] || { mode: 'none', pages: [] };
+      var uid = sec.key + '::' + iss.id, n = 1;
+      while (usedUids.has(uid)) uid = sec.key + '::' + iss.id + '#' + (++n);
+      usedUids.add(uid);
+      // A map keyed by the bare Issue ID (older callers, the regression tests) still applies to every copy.
+      var sel = pwIssueMap[uid] || pwIssueMap[iss.id] || { mode: 'none', pages: [] };
       var targets = sel.mode === 'all' ? applicableKeys.slice()
         : sel.mode === 'pages' ? (sel.pages || []).filter(function (k) { return applicableSet.has(k); })
         : [];
@@ -447,7 +454,7 @@
       targets.forEach(function (tk) { applyFailure(tk, iss.cpKey, iss.cpLabel, iss.sc, iss.group, iss.ruleKey, iss.ruleId, platSet, iss.page, iss.summary, iss.cpId, iss.note, iss.id, iss.impact); });
 
       sec.issues.push({
-        id: iss.id, page: iss.page, impact: iss.impact, sc: iss.sc, desc: iss.desc,
+        id: iss.id, uid: uid, page: iss.page, impact: iss.impact, sc: iss.sc, desc: iss.desc,
         platforms: PLATFORMS.filter(function (p) { return platSet.has(p); }),
         cpLabel: iss.cpLabel, ruleId: iss.ruleId,
         mode: sel.mode || 'none', mappedPageKeys: targets.slice(),
